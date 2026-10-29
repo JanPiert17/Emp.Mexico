@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Usuarios{% endblock %}
+{% block content %}
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Administración</p>
+        <h1>Usuarios</h1>
+        <p class="muted">Las cuentas no se eliminan: se desactivan para conservar el historial.</p>
+    </div>
+    <a class="button button-primary" href="{{ url_for('users.create_user') }}">Nuevo usuario</a>
+</section>
+
+<form class="filters card" method="get" role="search">
+    <input class="input" type="search" name="q" value="{{ filters.q }}" placeholder="Buscar por usuario, nombre o área" aria-label="Buscar">
+    <select class="input" name="rol" aria-label="Rol">
+        <option value="">Todos los roles</option>
+        {% for value, label in Role.CHOICES %}
+        <option value="{{ value }}" {{ 'selected' if filters.rol == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <select class="input" name="estado" aria-label="Estado">
+        <option value="">Todos los estados</option>
+        <option value="activos" {{ 'selected' if filters.estado == 'activos' }}>Activos</option>
+        <option value="inactivos" {{ 'selected' if filters.estado == 'inactivos' }}>Inactivos</option>
+    </select>
+    <button class="button" type="submit">Filtrar</button>
+</form>
+
+<div class="table-wrapper card">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Usuario</th>
+                <th scope="col">Nombre</th>
+                <th scope="col">Rol</th>
+                <th scope="col">Área</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Último acceso</th>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            <tr class="{{ 'row-inactive' if not user.is_active }}">
+                <td><code>{{ user.username }}</code></td>
+                <td>{{ user.full_name }}{% if user.email %}<span class="secondary">{{ user.email }}</span>{% endif %}</td>
+                <td><span class="badge badge-role">{{ user.role_label }}</span></td>
+                <td>{{ user.area or "—" }}</td>
+                <td>
+                    {% if user.is_active %}<span class="badge badge-ok">Activa</span>
+                    {% else %}<span class="badge badge-off">Inactiva</span>{% endif %}
+                </td>
+                <td>{{ user.last_login_at | local_datetime }}</td>
+                <td>
+                    <div class="actions">
+                    <a class="link" href="{{ url_for('users.edit_user', user_id=user.id) }}">Editar</a>
+                    <a class="link" href="{{ url_for('users.reset_password', user_id=user.id) }}">Contraseña</a>
+                    {% if user.id != current_user.id %}
+                    <form method="post" action="{{ url_for('users.deactivate_user' if user.is_active else 'users.activate_user', user_id=user.id) }}">
+                        {{ action_form.hidden_tag() }}
+                        <button type="submit" class="link {{ 'link-danger' if user.is_active }}">
+                            {{ "Desactivar" if user.is_active else "Activar" }}
+                        </button>
+                    </form>
+                    {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted">No hay usuarios que coincidan con la búsqueda.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

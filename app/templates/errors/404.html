@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Página no encontrada{% endblock %}
+{% block content %}
+<section class="card error-card">
+    <p class="eyebrow">Error 404</p>
+    <h1>Página no encontrada</h1>
+    <p class="muted">La dirección no existe o fue movida.</p>
+    <a class="button button-primary" href="{{ url_for('main.index') }}">Volver al inicio</a>
+</section>
+{% endblock %}
