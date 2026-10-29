@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Inicio{% endblock %} · Mantenimiento</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    {% if current_user.is_authenticated %}
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <a class="brand" href="{{ url_for('main.index') }}">
+                <span class="brand-mark" aria-hidden="true">AS</span>
+                <span>
+                    <strong>Mantenimiento</strong>
+                    <small>Automatización y Software del Bajío</small>
+                </span>
+            </a>
+            <nav class="nav" aria-label="Navegación principal">
+                <a href="{{ url_for('main.index') }}" class="{{ 'active' if request.endpoint == 'main.index' }}">Inicio</a>
+                {% if current_user.can(Permission.MANAGE_USERS) %}
+                <a href="{{ url_for('users.list_users') }}" class="{{ 'active' if request.blueprint == 'users' }}">Usuarios</a>
+                {% endif %}
+            </nav>
+            <div class="session">
+                <span class="session-user">
+                    <strong>{{ current_user.full_name }}</strong>
+                    <small>{{ current_user.role_label }}</small>
+                </span>
+                <form method="post" action="{{ url_for('auth.logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="button button-ghost">Cerrar sesión</button>
+                </form>
+            </div>
+        </div>
+    </header>
+    {% endif %}
+
+    <main class="container {% block main_class %}page{% endblock %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="messages" role="status">
+                {% for category, message in messages %}
+                <p class="alert alert-{{ category }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_field %}
+{% block title %}{{ "Editar usuario" if user else "Nuevo usuario" }}{% endblock %}
+{% block content %}
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Usuarios</p>
+        <h1>{{ "Editar «" ~ user.username ~ "»" if user else "Nuevo usuario" }}</h1>
+    </div>
+</section>
+
+<form class="card form-card" method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="form-grid">
+        {{ render_field(form.username) }}
+        {{ render_field(form.full_name) }}
+        {{ render_field(form.email, type="email") }}
+        {{ render_field(form.area) }}
+        {{ render_field(form.role) }}
+        {% if form.password %}
+        {{ render_field(form.password) }}
+        {{ render_field(form.confirm) }}
+        {% endif %}
+    </div>
+    <div class="form-actions">
+        <a class="button" href="{{ url_for('users.list_users') }}">Cancelar</a>
+        {{ form.submit(class="button button-primary") }}
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_field %}
+{% block title %}Iniciar sesión{% endblock %}
+{% block main_class %}page-login{% endblock %}
+{% block content %}
+<section class="card login-card">
+    <div class="login-header">
+        <span class="brand-mark brand-mark-lg" aria-hidden="true">AS</span>
+        <h1>Tickets de mantenimiento</h1>
+        <p>Automatización y Software del Bajío</p>
+    </div>
+    <form method="post" novalidate>
+        {{ form.hidden_tag() }}
+        {{ render_field(form.username) }}
+        {{ render_field(form.password) }}
+        {{ form.submit(class="button button-primary button-block") }}
+    </form>
+    <p class="muted small">Las cuentas las crea el administrador del sistema.</p>
+</section>
+{% endblock %}

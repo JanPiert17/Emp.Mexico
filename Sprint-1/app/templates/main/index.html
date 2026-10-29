@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Panel</p>
+        <h1>Hola, {{ current_user.full_name }}</h1>
+        <p class="muted">Ingresaste como <strong>{{ current_user.role_label }}</strong>.</p>
+    </div>
+</section>
+
+<div class="grid">
+    {% if current_user.can(Permission.MANAGE_USERS) %}
+    <a class="card card-link" href="{{ url_for('users.list_users') }}">
+        <h2>Usuarios</h2>
+        <p class="muted">Registrar cuentas, asignar roles y activar o desactivar el acceso.</p>
+    </a>
+    {% endif %}
+    <div class="card">
+        <h2>Tu cuenta</h2>
+        <dl class="details">
+            <dt>Usuario</dt><dd>{{ current_user.username }}</dd>
+            <dt>Área</dt><dd>{{ current_user.area or "—" }}</dd>
+            <dt>Último acceso</dt><dd>{{ current_user.last_login_at | local_datetime }}</dd>
+        </dl>
+    </div>
+</div>
+{% endblock %}
