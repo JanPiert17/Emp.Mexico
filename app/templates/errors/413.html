@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Archivo demasiado grande{% endblock %}
-{% block content %}
-<section class="card error-card">
-    <p class="eyebrow">Error 413</p>
-    <h1>Archivo demasiado grande</h1>
-    <p class="muted">El tamaño máximo permitido es de 10 MB.</p>
-    <a class="button button-primary" href="{{ url_for('main.index') }}">Volver al inicio</a>
+{% from "_macros.html" import icon %}
+{% block title %}El archivo es demasiado grande{% endblock %}
+{% macro body() %}
+<section class="error-page">
+    <span class="code">Error 413</span>
+    <h1>El archivo es demasiado grande</h1>
+    <p>Cada evidencia puede pesar máximo {{ max_mb or 10 }} MB. Reduce el tamaño de la foto o del PDF e intenta de nuevo.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">{{ icon("arrow-left", "icon-sm") }}Volver al inicio</a>
 </section>
-{% endblock %}
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="auth">{{ body() }}</main>{% endblock %}

@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Página no encontrada{% endblock %}
-{% block content %}
-<section class="card error-card">
-    <p class="eyebrow">Error 404</p>
-    <h1>Página no encontrada</h1>
-    <p class="muted">La dirección no existe o fue movida.</p>
-    <a class="button button-primary" href="{{ url_for('main.index') }}">Volver al inicio</a>
+{% from "_macros.html" import icon %}
+{% block title %}No encontramos esta página{% endblock %}
+{% macro body() %}
+<section class="error-page">
+    <span class="code">Error 404</span>
+    <h1>No encontramos esta página</h1>
+    <p>La dirección no existe o no tienes acceso a ella.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">{{ icon("arrow-left", "icon-sm") }}Volver al inicio</a>
 </section>
-{% endblock %}
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="auth">{{ body() }}</main>{% endblock %}

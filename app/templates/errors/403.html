@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Acceso denegado{% endblock %}
-{% block content %}
-<section class="card error-card">
-    <p class="eyebrow">Error 403</p>
-    <h1>Acceso denegado</h1>
-    <p class="muted">No tienes permiso para ver esta página o realizar esta acción.</p>
-    <a class="button button-primary" href="{{ url_for('main.index') }}">Volver al inicio</a>
+{% from "_macros.html" import icon %}
+{% block title %}No tienes permiso para ver esto{% endblock %}
+{% macro body() %}
+<section class="error-page">
+    <span class="code">Error 403</span>
+    <h1>No tienes permiso para ver esto</h1>
+    <p>Tu rol no permite consultar esta página o realizar esta acción. Si crees que es un error, avisa al administrador.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">{{ icon("arrow-left", "icon-sm") }}Volver al inicio</a>
 </section>
-{% endblock %}
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="auth">{{ body() }}</main>{% endblock %}

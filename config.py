@@ -54,8 +54,12 @@ class Config:
     SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE")
     PERMANENT_SESSION_LIFETIME = timedelta(minutes=int(os.getenv("SESSION_MINUTES", "30")))
 
-    # Límite de tamaño de cada petición (adjuntos de máximo 10 MB)
-    MAX_CONTENT_LENGTH = 10 * 1024 * 1024
+    # Evidencias: máximo 10 MB por archivo y 5 archivos por ticket
+    MAX_FILE_SIZE = 10 * 1024 * 1024
+    MAX_FILES_PER_UPLOAD = 5
+    MAX_CONTENT_LENGTH = MAX_FILES_PER_UPLOAD * MAX_FILE_SIZE + 1024 * 1024
+    # Carpeta privada de evidencias (fuera de /static: nadie la abre sin permiso)
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "instance" / "evidencias"))
 
 
 class TestConfig(Config):
@@ -64,3 +68,4 @@ class TestConfig(Config):
     # Base exclusiva para pruebas: <POSTGRES_DB>_test (la crea Docker)
     SQLALCHEMY_DATABASE_URI = os.getenv("TEST_DATABASE_URL") or _database_url(f"{DB_NAME}_test")
     WTF_CSRF_ENABLED = False
+    UPLOAD_FOLDER = os.getenv("TEST_UPLOAD_FOLDER", str(BASE_DIR / "instance" / "evidencias-pruebas"))

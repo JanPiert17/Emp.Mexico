@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, priority, pagination %}
+{% block title %}Tickets{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Tickets</h1>
+        <p>{% if sees_all %}Todos los tickets registrados en el sistema.{% else %}Los tickets que registraste o que tienes asignados.{% endif %}</p>
+    </div>
+</div>
+
+<section class="panel">
+    <form class="toolbar" method="get" role="search">
+        <div class="field grow">
+            <label class="field-label" for="q">Buscar</label>
+            <input class="input" type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Folio o resumen">
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="estado">Estado</label>
+            <select class="input" id="estado" name="estado">
+                <option value="">Todos</option>
+                {% for value in TicketStatus.ALL %}<option value="{{ value }}" {{ 'selected' if filters.estado == value }}>{{ TicketStatus.LABELS[value] }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="prioridad">Prioridad</label>
+            <select class="input" id="prioridad" name="prioridad">
+                <option value="">Todas</option>
+                {% for value in Priority.ALL %}<option value="{{ value }}" {{ 'selected' if filters.prioridad == value }}>{{ Priority.LABELS[value] }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="tipo">Tipo</label>
+            <select class="input" id="tipo" name="tipo">
+                <option value="">Todos</option>
+                {% for value in TicketType.ALL %}<option value="{{ value }}" {{ 'selected' if filters.tipo == value }}>{{ TicketType.LABELS[value] }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="equipo">Equipo</label>
+            <select class="input" id="equipo" name="equipo">
+                <option value="">Todos</option>
+                {% for item in options.equipment %}<option value="{{ item.id }}" {{ 'selected' if filters.equipo == item.id }}>{{ item.code }} · {{ item.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="area">Área</label>
+            <select class="input" id="area" name="area">
+                <option value="">Todas</option>
+                {% for item in options.areas %}<option value="{{ item.id }}" {{ 'selected' if filters.area == item.id }}>{{ item.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="solicitante">Solicitante</label>
+            <select class="input" id="solicitante" name="solicitante">
+                <option value="">Todos</option>
+                {% for person in options.requesters %}<option value="{{ person.id }}" {{ 'selected' if filters.solicitante == person.id }}>{{ person.full_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="responsable">Responsable</label>
+            <select class="input" id="responsable" name="responsable">
+                <option value="">Todos</option>
+                <option value="sin" {{ 'selected' if filters.responsable == 'sin' }}>Sin asignar</option>
+                {% for person in options.assignees %}<option value="{{ person.id }}" {{ 'selected' if filters.responsable == person.id }}>{{ person.full_name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="toolbar-actions">
+            {% if filters.q or active_filters %}<a class="btn btn-quiet" href="{{ url_for('tickets.list_tickets') }}">Limpiar{% if active_filters %} ({{ active_filters }}){% endif %}</a>{% endif %}
+            <button class="btn" type="submit">{{ icon("funnel", "icon-sm") }}Filtrar</button>
+        </div>
+    </form>
+
+    {% if page.total %}<p class="result-meta num">{{ page.total }} {{ "ticket" if page.total == 1 else "tickets" }}</p>{% endif %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Folio</th><th scope="col">Situación</th><th scope="col">Área</th><th scope="col">Prioridad</th><th scope="col">Estado</th><th scope="col">Responsable</th><th scope="col">Registrado</th></tr></thead>
+            <tbody>
+            {% for ticket in page.items %}
+            <tr>
+                <td><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.folio) }}">{{ ticket.folio }}</a></td>
+                <td><a class="row-link" href="{{ url_for('tickets.detail', folio=ticket.folio) }}"><span class="cell-main">{{ ticket.title }}</span><span class="cell-sub">{{ ticket.equipment.code }} · {{ ticket.equipment.name }} · {{ ticket.requester.full_name }}</span></a></td>
+                <td>{{ ticket.area.name }}</td>
+                <td>{{ priority(ticket) }}</td>
+                <td>{{ status_pill(ticket) }}</td>
+                <td>{% if ticket.assignee %}{{ ticket.assignee.full_name }}{% else %}<span class="muted">Sin asignar</span>{% endif %}</td>
+                <td class="num muted">{{ ticket.created_at | local_datetime }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7"><div class="empty">
+                {% if filters.q or active_filters %}{{ icon("search") }}<h3>Sin resultados</h3><p>Ningún ticket coincide con la búsqueda. Quita algún filtro o prueba con otra palabra.</p><a class="btn" href="{{ url_for('tickets.list_tickets') }}">Limpiar filtros</a>
+                {% else %}{{ icon("inbox") }}<h3>Todavía no hay tickets</h3><p>Cuando algo falle, regístralo aquí en lugar de mandar un mensaje. Así queda el historial.</p><a class="btn btn-primary" href="{{ url_for('tickets.create') }}">{{ icon("plus", "icon-sm") }}Reportar falla</a>{% endif %}
+            </div></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% set args = {} %}
+    {% for key, value in filters.items() if value %}{% set _ = args.update({key: value}) %}{% endfor %}
+    {{ pagination(page, "tickets.list_tickets", args) }}
+</section>
+{% endblock %}

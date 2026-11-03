@@ -1,7 +1,7 @@
 """Sistema de tickets de mantenimiento: fábrica de la aplicación."""
 
 import logging
-from datetime import timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from flask import Flask, render_template, session
@@ -24,12 +24,14 @@ def create_app(config_object=Config):
     from . import models  # noqa: F401  (registra los modelos para las migraciones)
     from .auth.permissions import Permission, Role
     from .auth.routes import auth_bp
+    from .catalogs.routes import catalogs_bp
+    from .equipment.routes import equipment_bp
     from .main.routes import main_bp
+    from .tickets.routes import tickets_bp
     from .users.routes import users_bp
 
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(main_bp)
-    app.register_blueprint(users_bp)
+    for blueprint in (auth_bp, main_bp, users_bp, catalogs_bp, equipment_bp, tickets_bp):
+        app.register_blueprint(blueprint)
 
     from .cli import register_cli
 
@@ -50,7 +52,7 @@ def create_app(config_object=Config):
         if current_user.is_authenticated:
             # Evita que el navegador muestre páginas protegidas desde la caché
             # después de cerrar sesión (botón "atrás").
-            response.headers["Cache-Control"] = "no-store"
+            response.headers["Cache-Control"] = "private, no-store"
         return response
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -75,7 +77,7 @@ def _register_error_pages(app):
 
     @app.errorhandler(413)
     def too_large(_error):
-        return render_template("errors/413.html"), 413
+        return render_template("errors/413.html", max_mb=app.config["MAX_FILE_SIZE"] // (1024 * 1024)), 413
 
 
 def _register_template_helpers(app, permission_cls, role_cls):
@@ -90,6 +92,14 @@ def _register_template_helpers(app, permission_cls, role_cls):
             value = value.replace(tzinfo=timezone.utc)
         return value.astimezone(local_tz).strftime(fmt)
 
+    @app.template_filter("local_date")
+    def local_date(value):
+        return value.strftime("%d/%m/%Y") if value else "—"
+
+    def now_local():
+        """Fecha y hora actual de México, para mostrarla en la barra lateral."""
+        return datetime.now(local_tz).strftime("%d/%m/%Y %H:%M")
+
     @app.context_processor
     def inject_globals():
-        return {"Permission": permission_cls, "Role": role_cls}
+        return {"Permission": permission_cls, "Role": role_cls, "now_local": now_local}

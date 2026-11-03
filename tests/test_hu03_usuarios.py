@@ -188,8 +188,8 @@ def test_listado_filtra_por_rol_estado_y_texto(client, admin, responsible, make_
     make_user("baja", Role.REQUESTER, active=False, area="Diseño")
     login(client, "admin")
     body = client.get("/usuarios?estado=inactivos").get_data(as_text=True)
-    assert "<code>baja</code>" in body and "<code>responsable</code>" not in body
+    assert "mono\">baja</span>" in body and "mono\">responsable</span>" not in body
     body = client.get(f"/usuarios?rol={Role.RESPONSIBLE}").get_data(as_text=True)
-    assert "<code>responsable</code>" in body and "<code>baja</code>" not in body
+    assert "mono\">responsable</span>" in body and "mono\">baja</span>" not in body
     body = client.get("/usuarios?q=diseño").get_data(as_text=True)
-    assert "<code>baja</code>" in body and "<code>admin</code>" not in body
+    assert "mono\">baja</span>" in body and "mono\">admin</span>" not in body

@@ -35,6 +35,10 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    volumes:
+      # Evidencias de los tickets: fuera de la imagen y fuera de la carpeta pública
+      - mantenimiento_evidencias:/app/instance/evidencias
 
 volumes:
   mantenimiento_data:
+  mantenimiento_evidencias:

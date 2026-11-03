@@ -14,6 +14,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+# Carpeta de evidencias: el volumen hereda este dueño la primera vez
+RUN mkdir -p /app/instance/evidencias && chown -R appuser /app/instance
 USER appuser
 
 EXPOSE 8000

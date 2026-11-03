@@ -25,11 +25,22 @@ Role.CHOICES = [(value, Role.LABELS[value]) for value in Role.ALL]
 
 class Permission:
     MANAGE_USERS = "usuarios.gestionar"
-    # Los permisos de equipos y tickets se agregarán en los siguientes sprints.
+    MANAGE_CATALOGS = "catalogos.gestionar"  # áreas, categorías y equipos
+    VIEW_EQUIPMENT = "equipos.consultar"
+    CREATE_TICKETS = "tickets.crear"
+    VIEW_ALL_TICKETS = "tickets.ver_todos"
 
 
+# Lo que cada rol puede hacer. La consulta de tickets además depende de la
+# participación en cada ticket (ver app/tickets/access.py).
 ROLE_PERMISSIONS = {
-    Role.ADMIN: {Permission.MANAGE_USERS},
-    Role.RESPONSIBLE: set(),
-    Role.REQUESTER: set(),
+    Role.ADMIN: {
+        Permission.MANAGE_USERS,
+        Permission.MANAGE_CATALOGS,
+        Permission.VIEW_EQUIPMENT,
+        Permission.CREATE_TICKETS,
+        Permission.VIEW_ALL_TICKETS,
+    },
+    Role.RESPONSIBLE: {Permission.VIEW_EQUIPMENT, Permission.CREATE_TICKETS},
+    Role.REQUESTER: {Permission.VIEW_EQUIPMENT, Permission.CREATE_TICKETS},
 }

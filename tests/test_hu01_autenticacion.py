@@ -98,4 +98,4 @@ def test_redireccion_posterior_solo_a_rutas_internas(client, requester):
 
 def test_paginas_protegidas_no_se_guardan_en_cache(client, requester):
     login(client, "solicitante")
-    assert client.get("/").headers["Cache-Control"] == "no-store"
+    assert client.get("/").headers["Cache-Control"] == "private, no-store"

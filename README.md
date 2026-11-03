@@ -8,6 +8,7 @@ Stack: Python 3.13+, Flask, PostgreSQL 17, SQLAlchemy, Flask-Migrate y Docker Co
 | Sprint | Objetivo | Estado |
 |---|---|---|
 | 1 | Acceso y usuarios (HU-01, HU-02, HU-03) | Terminado |
+| 2 | Catálogos, registro y consulta de tickets (HU-04, HU-05, HU-06) | Terminado |
 
 ## Requisitos
 
@@ -63,6 +64,8 @@ Todos con la contraseña `Demo2026!`. Son datos ficticios: no usar en producció
 | `soli.demo` | Solicitante | Activo |
 | `inactivo.demo` | Solicitante | Inactivo |
 
+El mismo comando también crea 5 áreas, 6 categorías, 17 equipos (uno de ellos inactivo) y 4 tickets de ejemplo inspirados en el brief: el no-break, la impresora 3D, la PC sin video y la compresora. Se puede ejecutar varias veces sin duplicar datos.
+
 ## Pruebas automáticas
 
 Usan la base `mantenimiento_test`, que se crea sola la primera vez que se
@@ -93,13 +96,19 @@ app/
   cli.py              Comandos: crear-admin, datos-demo
   auth/               HU-01 y HU-02: inicio de sesión, roles y permisos
   users/              HU-03: administración de usuarios
+  catalogs/           HU-04: áreas y categorías
+  equipment/          HU-04: equipos y periodicidad preventiva
+  tickets/            HU-05 y HU-06: registro, evidencias, consulta y permisos
+  common/             Errores de reglas compartidos
   main/               Página de inicio
   models/             Modelos de la base de datos
   templates/          Plantillas Jinja2
   static/css/         Estilos (colores de marca al inicio del archivo)
+  static/fonts/       IBM Plex Sans (licencia OFL)
+instance/evidencias/  Archivos adjuntos (no se suben a Git; en Docker es un volumen)
 migrations/           Migraciones de la base de datos (Alembic)
 tests/                Pruebas por historia de usuario
-docs/sprint-1/        Decisiones, trazabilidad y registro del sprint
+docs/sprint-N/        Decisiones, trazabilidad y registro de cada sprint
 docker/initdb/        Script que crea la base de pruebas
 ```
 
