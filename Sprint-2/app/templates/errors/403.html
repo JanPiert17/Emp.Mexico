@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}No tienes permiso para ver esto{% endblock %}
+{% macro body() %}
+<section class="error-page">
+    <span class="code">Error 403</span>
+    <h1>No tienes permiso para ver esto</h1>
+    <p>Tu rol no permite consultar esta página o realizar esta acción. Si crees que es un error, avisa al administrador.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">{{ icon("arrow-left", "icon-sm") }}Volver al inicio</a>
+</section>
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="auth">{{ body() }}</main>{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, priority %}
+{% block title %}{{ ticket.folio }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('tickets.list_tickets') }}">{{ icon("arrow-left", "icon-sm") }}Tickets</a>
+<div class="page-head">
+    <div class="detail-title">
+        <h1>{{ ticket.title }}</h1>
+        <div class="meta">
+            <span class="mono">{{ ticket.folio }}</span>
+            {{ status_pill(ticket) }}
+            {{ priority(ticket) }}
+            <span>{{ ticket.type_label }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="detail-grid">
+    <div class="stack">
+        <section class="panel">
+            <div class="panel-head"><h2>Qué está pasando</h2></div>
+            <div class="panel-body"><p class="prose">{{ ticket.description }}</p></div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>Evidencias</h2>{% if ticket.attachments %}<span class="muted num">{{ ticket.attachments | length }}</span>{% endif %}</div>
+            <div class="panel-body">
+                {% if ticket.attachments %}
+                <div class="evidence-grid">
+                    {% for file in ticket.attachments %}
+                    {% set url = url_for('tickets.download_evidence', folio=ticket.folio, attachment_id=file.id) %}
+                    <a class="evidence" href="{{ url }}" {% if file.is_image %}target="_blank" rel="noopener"{% endif %}>
+                        <span class="evidence-thumb">{% if file.is_image %}<img src="{{ url }}" alt="{{ file.original_name }}" loading="lazy">{% else %}{{ icon("file-text") }}{% endif %}</span>
+                        <span title="{{ file.original_name }}">{{ file.original_name }}</span>
+                        <small class="num">{{ file.size_label }} · {{ "Ver" if file.is_image else "Descargar" }}</small>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="muted" style="font-size:.875rem">No se adjuntaron evidencias.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>Historial</h2></div>
+            <div class="panel-body">
+                <ol class="timeline">
+                    {% for event in ticket.events %}
+                    <li><strong>{{ event.message }}</strong><span class="num">{{ event.actor.full_name }} · {{ event.created_at | local_datetime }}</span></li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </section>
+    </div>
+
+    <aside class="stack">
+        <section class="panel">
+            <div class="panel-head"><h2>Equipo</h2></div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Equipo</dt><dd><a href="{{ url_for('equipment.detail', equipment_id=ticket.equipment.id) }}">{{ ticket.equipment.code }} · {{ ticket.equipment.name }}</a></dd></div>
+                <div><dt>Área</dt><dd>{{ ticket.area.name }}</dd></div>
+                <div><dt>Estado del equipo</dt><dd>{{ ticket.condition_label }}</dd></div>
+            </dl>
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Participantes</h2></div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Solicitante</dt><dd>{{ ticket.requester.full_name }}</dd></div>
+                <div><dt>Responsable</dt><dd>{% if ticket.assignee %}{{ ticket.assignee.full_name }}{% else %}<span class="muted">Sin asignar</span>{% endif %}</dd></div>
+                <div><dt>Detectó</dt><dd>{{ ticket.detected_by }}</dd></div>
+            </dl>
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Fechas</h2></div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Detectado</dt><dd class="num">{{ ticket.detected_at | local_datetime if ticket.detected_at else "No indicado" }}</dd></div>
+                <div><dt>Registrado</dt><dd class="num">{{ ticket.created_at | local_datetime }}</dd></div>
+            </dl>
+        </section>
+    </aside>
+</div>
+{% endblock %}

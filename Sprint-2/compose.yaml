@@ -1,0 +1,44 @@
+# Desarrollo:   docker compose up -d db        (solo la base de datos)
+# Completo:     docker compose up -d --build   (base de datos + aplicación)
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: mantenimiento_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: America/Mexico_City
+    ports:
+      - "5433:5432"
+    volumes:
+      - mantenimiento_data:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    container_name: mantenimiento_web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      FLASK_DEBUG: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      # Evidencias de los tickets: fuera de la imagen y fuera de la carpeta pública
+      - mantenimiento_evidencias:/app/instance/evidencias
+
+volumes:
+  mantenimiento_data:
+  mantenimiento_evidencias:

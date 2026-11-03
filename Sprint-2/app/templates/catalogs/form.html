@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, render_field %}
+{% block title %}Editar {{ kind.singular }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('catalogs.list_items', slug=kind.slug) }}">{{ icon("arrow-left", "icon-sm") }}{{ kind.title }}</a>
+<div class="page-head">
+    <div><h1>Editar {{ kind.singular }}</h1><p>El cambio de nombre se verá en todos los equipos que la usan.</p></div>
+</div>
+<form class="panel form-card" method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="form-section">
+        <div class="form-section-head"><h2>Datos</h2></div>
+        <div class="form-fields">
+            {{ render_field(form.name, span=True) }}
+            {{ render_field(form.description, optional=True, span=True) }}
+        </div>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-quiet" href="{{ url_for('catalogs.list_items', slug=kind.slug) }}">Cancelar</a>
+        {{ form.submit(class="btn btn-primary", value="Guardar cambios") }}
+    </div>
+</form>
+{% endblock %}

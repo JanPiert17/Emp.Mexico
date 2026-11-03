@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, priority %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<div class="home-head">
+    <div>
+        <h1>Hola, {{ current_user.full_name.split(" ")[0] }}</h1>
+        <p>
+            {% if pending == 0 %}No tienes tickets pendientes.
+            {% elif pending == 1 %}Tienes 1 ticket pendiente de atención{% if current_user.can(Permission.VIEW_ALL_TICKETS) %} en el sistema{% endif %}.
+            {% else %}Tienes {{ pending }} tickets pendientes de atención{% if current_user.can(Permission.VIEW_ALL_TICKETS) %} en el sistema{% endif %}.{% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="home-grid">
+    <section class="panel">
+        <div class="panel-head">
+            <h2>{{ "Tickets recientes" if current_user.can(Permission.VIEW_ALL_TICKETS) else "Tus tickets recientes" }}</h2>
+            <a class="btn btn-sm btn-quiet" href="{{ url_for('tickets.list_tickets') }}">Ver todos{{ icon("chevron-right", "icon-sm") }}</a>
+        </div>
+        {% if recent %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Folio</th><th scope="col">Situación</th><th scope="col">Prioridad</th><th scope="col">Estado</th><th scope="col">Registrado</th></tr></thead>
+                <tbody>
+                {% for ticket in recent %}
+                <tr>
+                    <td><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.folio) }}">{{ ticket.folio }}</a></td>
+                    <td><a class="row-link" href="{{ url_for('tickets.detail', folio=ticket.folio) }}"><span class="cell-main">{{ ticket.title }}</span><span class="cell-sub">{{ ticket.equipment.code }} · {{ ticket.equipment.name }}</span></a></td>
+                    <td>{{ priority(ticket) }}</td>
+                    <td>{{ status_pill(ticket) }}</td>
+                    <td class="num muted">{{ ticket.created_at | local_datetime }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">
+            {{ icon("inbox") }}
+            <h3>Todavía no hay tickets</h3>
+            <p>Cuando algo falle o necesite mantenimiento, regístralo aquí en lugar de mandar un mensaje. Así no se pierde.</p>
+            <a class="btn btn-primary" href="{{ url_for('tickets.create') }}">{{ icon("plus", "icon-sm") }}Reportar falla</a>
+        </div>
+        {% endif %}
+    </section>
+
+    <aside class="panel">
+        <div class="panel-head"><h2>Accesos rápidos</h2></div>
+        <div style="padding:6px">
+            <a class="shortcut" href="{{ url_for('tickets.create') }}">{{ icon("plus") }}<span><strong>Reportar una falla</strong><small>Registra el problema y adjunta fotos.</small></span></a>
+            <a class="shortcut" href="{{ url_for('equipment.list_equipment') }}">{{ icon("server") }}<span><strong>Buscar un equipo</strong><small>Por código, nombre, marca o ubicación.</small></span></a>
+            {% if current_user.can(Permission.MANAGE_CATALOGS) %}
+            <a class="shortcut" href="{{ url_for('equipment.create') }}">{{ icon("wrench") }}<span><strong>Registrar equipo</strong><small>Agrégalo al catálogo de la empresa.</small></span></a>
+            {% endif %}
+            {% if current_user.can(Permission.MANAGE_USERS) %}
+            <a class="shortcut" href="{{ url_for('users.list_users') }}">{{ icon("users") }}<span><strong>Administrar usuarios</strong><small>Cuentas, roles y accesos.</small></span></a>
+            {% endif %}
+        </div>
+    </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, render_field %}
+{% block title %}{{ kind.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Catálogos</h1>
+        <p>Las áreas y categorías ordenan los equipos. Si una deja de usarse, desactívala: los equipos y tickets que ya la usan conservan la referencia.</p>
+    </div>
+</div>
+
+<nav class="tabs" aria-label="Catálogos">
+    {% for k in kinds %}
+    <a class="tab" href="{{ url_for('catalogs.list_items', slug=k.slug) }}" {% if k.slug == kind.slug %}aria-current="page"{% endif %}>{{ k.title }}</a>
+    {% endfor %}
+</nav>
+
+<div class="split">
+    <section class="panel">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Nombre</th><th scope="col" class="num">Equipos</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+                <tbody>
+                {% for item, total in items %}
+                <tr class="{{ 'is-inactive' if not item.is_active }}">
+                    <td><span class="cell-main">{{ item.name }}</span>{% if item.description %}<span class="cell-sub">{{ item.description }}</span>{% endif %}</td>
+                    <td class="num">{{ total }}</td>
+                    <td>{% if item.is_active %}<span class="pill pill-ok">Activa</span>{% else %}<span class="pill pill-off">Inactiva</span>{% endif %}</td>
+                    <td>
+                        <div class="actions">
+                            <a class="btn btn-sm btn-quiet" href="{{ url_for('catalogs.edit_item', slug=kind.slug, item_id=item.id) }}">Editar</a>
+                            <form class="inline-form" method="post" action="{{ url_for('catalogs.deactivate_item' if item.is_active else 'catalogs.activate_item', slug=kind.slug, item_id=item.id) }}">
+                                {{ action_form.hidden_tag() }}
+                                <button class="btn btn-sm {{ 'btn-danger-quiet' if item.is_active else 'btn-quiet' }}" type="submit">{{ "Desactivar" if item.is_active else "Activar" }}</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4"><div class="empty">{{ icon("tags") }}<h3>Sin registros</h3><p>Agrega {{ kind.article }} {{ kind.singular }} con el formulario de la derecha.</p></div></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <aside class="panel">
+        <div class="panel-head"><h2>Agregar {{ kind.singular }}</h2></div>
+        <form class="panel-body" method="post" novalidate style="display:grid;gap:16px">
+            {{ form.hidden_tag() }}
+            {{ render_field(form.name) }}
+            {{ render_field(form.description, optional=True) }}
+            {{ form.submit(class="btn btn-primary", value="Agregar") }}
+        </form>
+    </aside>
+</div>
+{% endblock %}
