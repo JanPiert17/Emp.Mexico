@@ -9,3 +9,7 @@ instance/
 *.log
 respaldos/*.sql
 respaldos/*.dump
+
+# Herramientas locales del asistente de IA (uso declarado en docs/)
+.claude/
+skills-lock.json
