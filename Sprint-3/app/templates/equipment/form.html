@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, render_field %}
+{% block title %}{{ "Editar " ~ equipment.code if equipment else "Registrar equipo" }}{% endblock %}
+{% block content %}
+{% if equipment %}
+<a class="back-link" href="{{ url_for('equipment.detail', equipment_id=equipment.id) }}">{{ icon("arrow-left", "icon-sm") }}{{ equipment.code }}</a>
+{% else %}
+<a class="back-link" href="{{ url_for('equipment.list_equipment') }}">{{ icon("arrow-left", "icon-sm") }}Equipos</a>
+{% endif %}
+<div class="page-head"><h1>{{ "Editar " ~ equipment.name if equipment else "Registrar equipo" }}</h1></div>
+
+<form class="panel form-card" method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="form-section">
+        <div class="form-section-head"><h2>Identificación</h2><p>El código es único: así se distingue el equipo en los tickets.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.code, placeholder="IMP3D-01") }}
+            {{ render_field(form.name, placeholder="Impresora 3D") }}
+            {{ render_field(form.category_id) }}
+            {{ render_field(form.area_id) }}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Datos del fabricante</h2><p>Ayudan a pedir refacciones o soporte.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.brand, optional=True) }}
+            {{ render_field(form.model, optional=True) }}
+            {{ render_field(form.serial_number, optional=True) }}
+            {{ render_field(form.location, optional=True) }}
+            {{ render_field(form.notes, optional=True, span=True) }}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Mantenimiento preventivo</h2><p>Opcional. Si lo llenas, se usará para mostrar mantenimientos próximos y vencidos.</p></div>
+        <div class="form-fields">
+            <div class="span-2">
+                <div class="inline-group">
+                    {{ render_field(form.preventive_every, type="number") }}
+                    {{ render_field(form.preventive_unit) }}
+                    {{ render_field(form.preventive_since, type="date") }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-quiet" href="{{ url_for('equipment.detail', equipment_id=equipment.id) if equipment else url_for('equipment.list_equipment') }}">Cancelar</a>
+        {{ form.submit(class="btn btn-primary", value="Guardar cambios" if equipment else "Registrar equipo") }}
+    </div>
+</form>
+{% endblock %}

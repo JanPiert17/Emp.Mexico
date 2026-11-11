@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_field, icon %}
+{% block title %}Iniciar sesión{% endblock %}
+{% block public %}
+<main class="auth">
+    <section class="auth-card">
+        <div class="brand">
+            <span class="brand-mark">{{ icon("wrench") }}</span>
+            <span><strong>Mantenimiento</strong><small>Automatización y Software del Bajío</small></span>
+        </div>
+        <h1>Iniciar sesión</h1>
+        <p>Entra con la cuenta que te asignó el administrador.</p>
+        <form method="post" novalidate>
+            {{ form.hidden_tag() }}
+            {{ render_field(form.username) }}
+            {{ render_field(form.password) }}
+            {{ form.submit(class="btn btn-primary btn-block") }}
+        </form>
+        <p class="auth-foot">¿No tienes cuenta o la olvidaste? Pide ayuda al área de Sistemas.</p>
+    </section>
+</main>
+{% endblock %}
