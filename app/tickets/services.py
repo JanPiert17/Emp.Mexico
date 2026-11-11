@@ -11,6 +11,7 @@ from app.models import (
     Priority,
     Ticket,
     TicketAttachment,
+    EventKind,
     TicketEvent,
     TicketStatus,
     TicketType,
@@ -29,7 +30,7 @@ def build_folio(ticket_id, when):
     return f"MT-{when.year}-{ticket_id:05d}"
 
 
-def create_ticket(*, actor, data, files):
+def create_ticket(*, actor, data, files, when=None):
     """Registra un ticket con sus evidencias (HU-05).
 
     Todo se valida antes de guardar. Si algo falla, no queda nada a medias:
@@ -68,6 +69,8 @@ def create_ticket(*, actor, data, files):
         detected_by=clean_text(data["detected_by"]),
         detected_at=detected_at,
     )
+    if when is not None:
+        ticket.created_at = when
     db.session.add(ticket)
 
     stored, paths = evidence.store(checked)
@@ -80,8 +83,11 @@ def create_ticket(*, actor, data, files):
             TicketEvent(
                 ticket=ticket,
                 actor_id=actor.id,
-                kind="registrado",
-                message=f"Ticket registrado con prioridad {Priority.LABELS[ticket.priority].lower()}"
+                kind=EventKind.CREATED,
+                to_status=TicketStatus.OPEN,
+                to_condition=ticket.equipment_condition,
+                **({"created_at": when} if when else {}),
+                message=f"Registró el ticket con prioridad {Priority.LABELS[ticket.priority].lower()}"
                 + (f" y {len(stored)} {'evidencia' if len(stored) == 1 else 'evidencias'}." if stored else "."),
             )
         )
@@ -118,3 +124,69 @@ def apply_filters(query, filters):
     if filters.get("tipo") in TicketType.ALL:
         query = query.where(Ticket.request_type == filters["tipo"])
     return query
+
+
+# --- Vistas rápidas del listado (Sprint 3) -------------------------------------------
+# Cada vista es un filtro listo para usar: "Sin asignar", "Asignados a mí"…
+VIEWS = {
+    "activos": "Activos",
+    "sin_asignar": "Sin asignar",
+    "mios": "Asignados a mí",
+    "espera": "En espera",
+    "por_confirmar": "Por confirmar",
+    "cerrados": "Cerrados",
+    "todos": "Todos",
+}
+ACTIVE_STATES = TicketStatus.PENDING + (TicketStatus.RESOLVED,)
+
+
+def views_for(user):
+    """Vistas que tienen sentido para cada persona."""
+    from app.auth.permissions import Permission, Role
+
+    keys = ["activos"]
+    if user.can(Permission.ASSIGN_TICKETS):
+        keys.append("sin_asignar")
+    if user.role in (Role.ADMIN, Role.RESPONSIBLE):
+        keys.append("mios")
+    keys += ["espera", "por_confirmar", "cerrados", "todos"]
+    return keys
+
+
+def apply_view(query, view, user):
+    if view == "activos":
+        return query.where(Ticket.status.in_(ACTIVE_STATES))
+    if view == "sin_asignar":
+        return query.where(Ticket.status == TicketStatus.OPEN)
+    if view == "mios":
+        return query.where(Ticket.assignee_id == user.id, Ticket.status.in_(ACTIVE_STATES))
+    if view == "espera":
+        return query.where(Ticket.status == TicketStatus.ON_HOLD)
+    if view == "por_confirmar":
+        return query.where(Ticket.status == TicketStatus.RESOLVED)
+    if view == "cerrados":
+        return query.where(Ticket.status.in_(TicketStatus.FINAL))
+    return query
+
+
+def count_view(base, view, user):
+    query = apply_view(base, view, user).with_only_columns(db.func.count(Ticket.id))
+    return db.session.execute(query).scalar_one()
+
+
+def needs_my_action(user, base, limit=6):
+    """Tickets en los que esta persona tiene el siguiente paso, ordenados
+    por prioridad: asignar (administrador), atender (responsable) o
+    confirmar la solución (solicitante)."""
+    from app.auth.permissions import Permission
+
+    conditions = [db.and_(Ticket.assignee_id == user.id,
+                          Ticket.status.in_((TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS)))]
+    conditions.append(db.and_(Ticket.requester_id == user.id, Ticket.status == TicketStatus.RESOLVED))
+    if user.can(Permission.ASSIGN_TICKETS):
+        conditions.append(Ticket.status == TicketStatus.OPEN)
+    priority_order = db.case(
+        {Priority.CRITICAL: 0, Priority.HIGH: 1, Priority.MEDIUM: 2, Priority.LOW: 3}, value=Ticket.priority
+    )
+    query = base.where(db.or_(*conditions)).order_by(priority_order, Ticket.created_at)
+    return db.session.execute(query.limit(limit)).scalars().all()

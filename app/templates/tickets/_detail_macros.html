@@ -1,0 +1,95 @@
+{# Piezas del detalle del ticket: ventanas de acción y elementos del seguimiento #}
+{% from "_macros.html" import icon %}
+
+{% macro dialog(id, title, description=None, open=False) %}
+<dialog class="dialog" id="dialog-{{ id }}" aria-labelledby="dialog-{{ id }}-title" {% if open %}data-open-on-load{% endif %}>
+    <div class="dialog-head">
+        <div>
+            <h2 id="dialog-{{ id }}-title">{{ title }}</h2>
+            {% if description %}<p>{{ description }}</p>{% endif %}
+        </div>
+        <button class="icon-btn" type="button" data-dialog-close aria-label="Cerrar">{{ icon("x") }}</button>
+    </div>
+    {{ caller() }}
+</dialog>
+{% endmacro %}
+
+{% macro field_errors(field) %}
+{% for error in field.errors %}<p class="field-message" id="{{ field.id }}-error">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+{% endmacro %}
+
+{% macro radio_cards(field, help=None, columns=None) %}
+<fieldset class="field{% if field.errors %} field-error{% endif %}">
+    <legend class="field-label">{{ field.label.text }}</legend>
+    <div class="choices"{% if columns %} style="grid-template-columns: repeat({{ columns }}, minmax(0, 1fr))"{% endif %}>
+        {% for option in field %}
+        <div class="choice">
+            {{ option() }}
+            <label for="{{ option.id }}"><strong>{{ option.label.text }}</strong>{% if help and help.get(option.data) %}<span>{{ help[option.data] }}</span>{% endif %}</label>
+        </div>
+        {% endfor %}
+    </div>
+    {{ field_errors(field) }}
+</fieldset>
+{% endmacro %}
+
+{% macro textarea(field, label=None, placeholder="", required=False, rows=4) %}
+<div class="field{% if field.errors %} field-error{% endif %}">
+    <label class="field-label" for="{{ field.id }}">{{ label or field.label.text }}{% if not required %} <span class="optional">(opcional)</span>{% endif %}</label>
+    {{ field(class="input", rows=rows, placeholder=placeholder, **({"aria-invalid": "true", "aria-describedby": field.id ~ "-error"} if field.errors else {})) }}
+    {{ field_errors(field) }}
+</div>
+{% endmacro %}
+
+{# Ícono de cada tipo de evento del historial #}
+{% macro event_icon(event) -%}
+{%- set by_status = {"en_atencion": "play", "en_espera": "pause", "resuelto": "check", "cerrado": "circle-check",
+    "cerrado_sin_solucion": "circle-x", "cancelado": "ban", "duplicado": "copy"} -%}
+{%- if event.kind == "registrado" %}{{ icon("plus", "icon-sm") }}
+{%- elif event.kind == "asignacion" %}{{ icon("user-plus", "icon-sm") }}
+{%- elif event.kind == "reasignacion" %}{{ icon("user-check", "icon-sm") }}
+{%- elif event.kind == "clasificacion" %}{{ icon("tags", "icon-sm") }}
+{%- elif event.kind == "condicion" %}{{ icon("gauge", "icon-sm") }}
+{%- elif event.kind == "duplicado_vinculado" %}{{ icon("git-merge", "icon-sm") }}
+{%- elif event.kind == "estado" and event.from_status == "resuelto" and event.to_status == "en_atencion" %}{{ icon("rotate-ccw", "icon-sm") }}
+{%- elif event.kind == "estado" %}{{ icon(by_status.get(event.to_status, "circle-dot"), "icon-sm") }}
+{%- else %}{{ icon("circle-dot", "icon-sm") }}{%- endif -%}
+{%- endmacro %}
+
+{% macro event_item(event) %}
+{% set tone = TicketStatus.TONE.get(event.to_status, "neutral") if event.to_status else "neutral" %}
+<li class="track-event" data-tone="{{ tone }}">
+    <span class="track-dot">{{ event_icon(event) }}</span>
+    <div class="track-body">
+        <p><strong>{{ event.actor.full_name }}</strong> {% if event.kind == "asignacion" and event.to_value %}{% set message = "Asignó el ticket a " ~ event.to_value %}{% else %}{% set message = event.message | replace("Ticket registrado", "Registró el ticket") %}{% endif %}{{ message[0] | lower ~ message[1:] }}{% if event.from_condition and event.kind != "condicion" %} · equipo: {{ EquipmentCondition.LABELS[event.to_condition] | lower }}{% endif %}</p>
+        <time class="num" datetime="{{ event.created_at.isoformat() }}">{{ event.created_at | local_datetime }}</time>
+        {% if event.reason %}<blockquote class="track-reason">{{ event.reason }}</blockquote>{% endif %}
+    </div>
+</li>
+{% endmacro %}
+
+{% macro comment_item(comment, ticket) %}
+{% set icons = {"nota": "message-square", "diagnostico": "search", "actividad": "wrench", "prueba": "list-checks", "acuerdo": "users"} %}
+<li class="track-comment" id="comentario-{{ comment.id }}">
+    <span class="avatar avatar-sm" aria-hidden="true">{{ comment.author.full_name | initials }}</span>
+    <article class="comment-card">
+        <header>
+            <strong>{{ comment.author.full_name }}</strong>
+            <span class="tag tag-{{ comment.kind }}">{{ icon(icons[comment.kind], "icon-xs") }}{{ comment.kind_label }}</span>
+            <time class="num" datetime="{{ comment.created_at.isoformat() }}">{{ comment.created_at | local_datetime }}</time>
+        </header>
+        <p class="prose">{{ comment.body }}</p>
+        {% if comment.attachments %}
+        <div class="comment-files">
+            {% for file in comment.attachments %}
+            {% set url = url_for('tickets.download_evidence', folio=ticket.folio, attachment_id=file.id) %}
+            <a class="file-chip" href="{{ url }}" {% if file.is_image %}target="_blank" rel="noopener"{% endif %}>
+                {% if file.is_image %}<img src="{{ url }}" alt="" loading="lazy">{% else %}<span class="file-chip-icon">{{ icon("file-text", "icon-sm") }}</span>{% endif %}
+                <span class="file-chip-text"><span>{{ file.original_name }}</span><small class="num">{{ file.size_label }}</small></span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </article>
+</li>
+{% endmacro %}

@@ -8,6 +8,7 @@ from app.auth.permissions import Role
 from app.extensions import db
 from app.models import (
     Area,
+    CommentKind,
     Equipment,
     EquipmentCategory,
     EquipmentCondition,
@@ -17,7 +18,9 @@ from app.models import (
     TicketStatus,
     TicketType,
     User,
+    WaitReason,
 )
+from app.tickets import workflow
 from app.tickets.services import create_ticket
 from app.users import services
 
@@ -142,66 +145,114 @@ def register_cli(app):
         _demo_tickets()
 
     def _demo_tickets():
-        if db.session.execute(db.select(Ticket.id)).first():
-            click.echo("Ya hay tickets; no se crean tickets de demostración.")
-            return
+        """Casos del brief con su seguimiento completo (Sprint 3). Cada caso
+        se crea solo si todavía no existe un ticket con ese resumen."""
         users = {u.username: u for u in db.session.execute(db.select(User)).scalars()}
         equipment = {e.code: e for e in db.session.execute(db.select(Equipment)).scalars()}
         if not {"admin.demo", "resp.demo", "soli.demo"} <= users.keys():
             return
+        admin, resp, soli = users["admin.demo"], users["resp.demo"], users["soli.demo"]
         now = datetime.now(timezone.utc)
-        samples = [
-            # (solicitante, equipo, tipo, prioridad, estado del equipo, resumen, descripción, detectó, hace_dias, asignar_a)
-            ("admin.demo", "UPS-01", TicketType.CORRECTIVE, Priority.HIGH, EquipmentCondition.LIMITED,
-             "El no-break ya no da tiempo para guardar",
-             "Con el último corte de luz el servidor se apagó a los pocos segundos. Antes aguantaba varios minutos. Parece que las baterías ya no retienen carga.",
-             "Ana Administradora", 9, "resp.demo"),
-            ("soli.demo", "IMP3D-01", TicketType.CORRECTIVE, Priority.MEDIUM, EquipmentCondition.DOWN,
-             "La impresora no arrastra el filamento",
-             "El cabezal dejó de arrastrar el filamento a mitad de una impresión. Se escucha que el motor gira pero el filamento no avanza.",
-             "Sofía Solicitante", 3, None),
-            ("soli.demo", "PC-DIS-01", TicketType.CORRECTIVE, Priority.HIGH, EquipmentCondition.DOWN,
-             "La computadora enciende pero no da video",
-             "Enciende, se escuchan los ventiladores, pero el monitor dice «sin señal». Ya probé con otro cable y otro monitor.",
-             "Sofía Solicitante", 1, "resp.demo"),
-            ("admin.demo", "COMP-01", TicketType.PREVENTIVE, Priority.LOW, EquipmentCondition.RUNNING,
-             "Purga y revisión mensual de la compresora",
-             "Mantenimiento preventivo mensual: purgar el tanque, revisar fugas y nivel de aceite.",
-             "Ana Administradora", 0, None),
-        ]
-        for username, code, kind, prio, condition, title, text, detected_by, days, assignee in samples:
-            ticket = create_ticket(
-                actor=users[username],
-                data={
-                    "equipment_id": equipment[code].id,
-                    "request_type": kind,
-                    "title": title,
-                    "description": text,
-                    "equipment_condition": condition,
-                    "priority": prio,
-                    "detected_by": detected_by,
-                    "detected_at": None,
-                },
-                files=[],
+        created = 0
+
+        def exists(title):
+            return db.session.execute(db.select(Ticket.id).where(Ticket.title == title)).first() is not None
+
+        def new(actor, code, kind, prio, condition, title, text, start):
+            return create_ticket(
+                actor=actor,
+                data={"equipment_id": equipment[code].id, "request_type": kind, "title": title,
+                      "description": text, "equipment_condition": condition, "priority": prio,
+                      "detected_by": actor.full_name, "detected_at": None},
+                files=[], when=start,
             )
-            # Fechas en el pasado para que la demostración se vea realista
-            ticket.created_at = now - timedelta(days=days, hours=2)
-            ticket.detected_at = ticket.created_at - timedelta(hours=1)
-            for event in ticket.events:
-                event.created_at = ticket.created_at
-            if assignee:
-                # La asignación formal llega en el Sprint 3; aquí solo se simula
-                # para demostrar que el responsable ve los tickets que tiene asignados.
-                ticket.assignee = users[assignee]
-                ticket.status = TicketStatus.ASSIGNED
-                db.session.add(
-                    TicketEvent(
-                        ticket=ticket,
-                        actor_id=users["admin.demo"].id,
-                        kind="asignado",
-                        message=f"Asignado a {users[assignee].full_name} (dato de demostración).",
-                        created_at=ticket.created_at + timedelta(hours=1),
-                    )
-                )
-            db.session.commit()
-        click.echo(f"Tickets de demostración creados: {len(samples)}")
+
+        def at(start, days=0, hours=0):
+            return start + timedelta(days=days, hours=hours)
+
+        # 5.1 No-break: diagnóstico, espera larga por presupuesto, compra, reemplazo y prueba
+        title = "Las baterías del no-break ya no retienen carga"
+        if not exists(title):
+            t0 = now - timedelta(days=46)
+            t = new(admin, "UPS-01", TicketType.CORRECTIVE, Priority.HIGH, EquipmentCondition.LIMITED, title,
+                    "Con el corte de luz de ayer el servidor se apagó a los pocos segundos. Antes aguantaba varios minutos.", t0)
+            workflow.assign(admin, t, assignee_id=resp.id, reason="Revisar baterías y autonomía.", when=at(t0, hours=1))
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=1))
+            workflow.add_comment(resp, t, kind=CommentKind.DIAGNOSIS, files=[], when=at(t0, days=1, hours=2),
+                                 body="Prueba de autonomía: 40 segundos con carga del servidor. Las dos baterías están hinchadas y no retienen carga.")
+            workflow.change_status(resp, t, to_status=TicketStatus.ON_HOLD, wait_reason=WaitReason.BUDGET,
+                                   reason="Se pidió cotización de dos baterías de 12 V 9 Ah. Falta autorización de compra.",
+                                   when=at(t0, days=1, hours=3))
+            workflow.add_comment(admin, t, kind=CommentKind.AGREEMENT, files=[], when=at(t0, days=30),
+                                 body="Se autorizó la compra con el presupuesto del siguiente mes.")
+            # Una espera no pasa directo a otra espera: se reanuda y se vuelve a pausar con el nuevo motivo
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=30, hours=1))
+            workflow.change_status(resp, t, to_status=TicketStatus.ON_HOLD, wait_reason=WaitReason.PARTS,
+                                   reason="Compra autorizada; esperando la entrega del proveedor.", when=at(t0, days=30, hours=2))
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=38))
+            workflow.add_comment(resp, t, kind=CommentKind.ACTIVITY, files=[], when=at(t0, days=38, hours=1),
+                                 body="Se sustituyeron las dos baterías y se dejó cargando 8 horas.")
+            workflow.add_comment(resp, t, kind=CommentKind.TEST, files=[], when=at(t0, days=39),
+                                 body="Prueba de autonomía con el servidor conectado: 9 minutos. Suficiente para guardar y apagar.")
+            workflow.change_status(resp, t, to_status=TicketStatus.RESOLVED, condition=EquipmentCondition.RUNNING,
+                                   reason="Baterías reemplazadas y autonomía comprobada (9 min).", when=at(t0, days=39, hours=1))
+            workflow.change_status(admin, t, to_status=TicketStatus.CLOSED, when=at(t0, days=40))
+            created += 1
+
+        # 5.2 Impresora 3D: diagnóstico, limpieza y prueba; espera la confirmación de la solicitante
+        main_printer = None
+        title = "El cabezal de la impresora no arrastra el filamento"
+        if not exists(title):
+            t0 = now - timedelta(days=3, hours=5)
+            t = main_printer = new(soli, "IMP3D-01", TicketType.CORRECTIVE, Priority.MEDIUM, EquipmentCondition.DOWN, title,
+                                   "A mitad de una impresión el cabezal dejó de arrastrar el filamento. El motor gira pero el filamento no avanza.", t0)
+            workflow.assign(admin, t, assignee_id=resp.id, when=at(t0, hours=2))
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=1))
+            workflow.add_comment(resp, t, kind=CommentKind.DIAGNOSIS, files=[], when=at(t0, days=1, hours=1),
+                                 body="Se desmontó el cabezal: dos tornillos del extrusor flojos y suciedad en el engrane de arrastre.")
+            workflow.add_comment(resp, t, kind=CommentKind.ACTIVITY, files=[], when=at(t0, days=1, hours=2),
+                                 body="Limpieza del engrane y la boquilla, ajuste de tornillos y montaje.")
+            workflow.add_comment(resp, t, kind=CommentKind.TEST, files=[], when=at(t0, days=1, hours=3),
+                                 body="Impresión de prueba de 30 minutos sin atorones.")
+            workflow.change_status(resp, t, to_status=TicketStatus.RESOLVED, condition=EquipmentCondition.RUNNING,
+                                   reason="Extrusor limpio y ajustado; la impresión de prueba salió bien.", when=at(t0, days=1, hours=4))
+            created += 1
+
+        # Duplicado: la misma falla reportada por otra vía
+        title = "La impresora 3D no saca filamento"
+        if not exists(title) and main_printer is not None:
+            t0 = now - timedelta(days=3, hours=1)
+            t = new(admin, "IMP3D-01", TicketType.CORRECTIVE, Priority.MEDIUM, EquipmentCondition.DOWN, title,
+                    "Me avisaron por WhatsApp que la impresora 3D no está sacando filamento.", t0)
+            workflow.change_status(admin, t, to_status=TicketStatus.DUPLICATE, duplicate_folio=main_printer.folio,
+                                   reason="Es la misma falla que reportó Sofía unas horas antes.", when=at(t0, hours=1))
+            created += 1
+
+        # 5.3 Computadora sin video: atención interna fallida y cierre sin solución
+        title = "La computadora de diseño enciende pero no da video"
+        if not exists(title):
+            t0 = now - timedelta(days=21)
+            t = new(soli, "PC-DIS-01", TicketType.CORRECTIVE, Priority.HIGH, EquipmentCondition.DOWN, title,
+                    "Enciende y se escuchan los ventiladores, pero el monitor dice «sin señal». Ya probé con otro cable y otro monitor.", t0)
+            workflow.assign(admin, t, assignee_id=resp.id, when=at(t0, hours=3))
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=1))
+            workflow.add_comment(resp, t, kind=CommentKind.ACTIVITY, files=[], when=at(t0, days=1, hours=2),
+                                 body="Se probó con otra tarjeta de video y se reacomodó la memoria RAM. Sigue sin video.")
+            workflow.add_comment(resp, t, kind=CommentKind.DIAGNOSIS, files=[], when=at(t0, days=1, hours=3),
+                                 body="Posible falla de tarjeta madre. Se necesita diagnóstico de un técnico externo.")
+            workflow.change_status(resp, t, to_status=TicketStatus.ON_HOLD, wait_reason=WaitReason.EXTERNAL,
+                                   reason="Se pidió presupuesto a un técnico externo.", when=at(t0, days=2))
+            workflow.change_status(resp, t, to_status=TicketStatus.CLOSED_UNRESOLVED,
+                                   reason="No hay presupuesto para el técnico externo. El equipo queda fuera de uso.",
+                                   when=at(t0, days=16))
+            created += 1
+
+        # Preventivo recién registrado, todavía sin responsable
+        title = "Purga y revisión mensual de la compresora"
+        if not exists(title):
+            new(admin, "COMP-01", TicketType.PREVENTIVE, Priority.LOW, EquipmentCondition.RUNNING, title,
+                "Mantenimiento preventivo mensual: purgar el tanque, revisar fugas y nivel de aceite.",
+                now - timedelta(hours=3))
+            created += 1
+
+        click.echo(f"Tickets de demostración creados: {created}")

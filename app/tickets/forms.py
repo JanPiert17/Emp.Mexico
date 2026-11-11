@@ -1,6 +1,7 @@
 from flask_wtf import FlaskForm
 from wtforms import (
     DateTimeLocalField,
+    HiddenField,
     MultipleFileField,
     RadioField,
     SelectField,
@@ -11,7 +12,7 @@ from wtforms import (
 from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired, Length, Optional
 
-from app.models import EquipmentCondition, Priority, TicketType
+from app.models import CommentKind, EquipmentCondition, Priority, TicketType, WaitReason
 
 
 class TicketForm(FlaskForm):
@@ -80,3 +81,69 @@ class TicketForm(FlaskForm):
             "detected_by": self.detected_by.data,
             "detected_at": self.detected_at.data,
         }
+
+
+# --- Sprint 3: atención y seguimiento -------------------------------------------------
+# Las reglas (qué transición es válida, cuándo se exige motivo…) las revisa
+# app/tickets/workflow.py; estos formularios solo reciben los datos.
+
+class AssignForm(FlaskForm):
+    assignee_id = SelectField("Responsable", coerce=int, validators=[Optional()])
+    reason = TextAreaField(
+        "Motivo",
+        validators=[Optional(), Length(max=1000, message="El motivo no puede superar 1000 caracteres.")],
+    )
+    expected_status = HiddenField()
+    submit = SubmitField("Asignar")
+
+    def set_choices(self, users):
+        self.assignee_id.choices = [SelectChoice(0, "Selecciona…")] + [
+            SelectChoice(user.id, f"{user.full_name} · {user.role_label}") for user in users
+        ]
+
+
+class ClassifyForm(FlaskForm):
+    request_type = RadioField(
+        "Tipo de solicitud", choices=[SelectChoice(v, TicketType.LABELS[v]) for v in TicketType.ALL]
+    )
+    priority = RadioField("Prioridad", choices=[SelectChoice(v, Priority.LABELS[v]) for v in Priority.ALL])
+    reason = TextAreaField("Nota", validators=[Optional(), Length(max=1000)])
+    submit = SubmitField("Guardar clasificación")
+
+
+class StatusForm(FlaskForm):
+    to_status = HiddenField()
+    expected_status = HiddenField()
+    reason = TextAreaField("Motivo", validators=[Optional(), Length(max=2000, message="Máximo 2000 caracteres.")])
+    wait_reason = RadioField(
+        "¿Qué se está esperando?",
+        choices=[SelectChoice(v, WaitReason.LABELS[v]) for v in WaitReason.ALL],
+        validate_choice=False,
+    )
+    duplicate_folio = StringField("Folio del ticket que continúa la atención", validators=[Optional()])
+    condition = SelectField(
+        "Estado del equipo",
+        choices=[SelectChoice(v, EquipmentCondition.LABELS[v]) for v in EquipmentCondition.ALL],
+        validate_choice=False,
+    )
+    submit = SubmitField("Confirmar")
+
+
+class ConditionForm(FlaskForm):
+    condition = RadioField(
+        "¿Cómo está el equipo ahora?",
+        choices=[SelectChoice(v, EquipmentCondition.LABELS[v]) for v in EquipmentCondition.ALL],
+        validate_choice=False,
+    )
+    reason = TextAreaField("Nota", validators=[Optional(), Length(max=1000)])
+    submit = SubmitField("Actualizar")
+
+
+class CommentForm(FlaskForm):
+    kind = RadioField(
+        "Tipo", choices=[SelectChoice(v, CommentKind.LABELS[v]) for v in CommentKind.ALL],
+        default=CommentKind.NOTE, validate_choice=False,
+    )
+    body = TextAreaField("Comentario", validators=[Optional()])
+    evidence = MultipleFileField("Evidencias (opcional)")
+    submit = SubmitField("Agregar comentario")

@@ -29,6 +29,7 @@ class Permission:
     VIEW_EQUIPMENT = "equipos.consultar"
     CREATE_TICKETS = "tickets.crear"
     VIEW_ALL_TICKETS = "tickets.ver_todos"
+    ASSIGN_TICKETS = "tickets.asignar"  # clasificar, asignar y reasignar (HU-07)
 
 
 # Lo que cada rol puede hacer. La consulta de tickets además depende de la
@@ -40,6 +41,7 @@ ROLE_PERMISSIONS = {
         Permission.VIEW_EQUIPMENT,
         Permission.CREATE_TICKETS,
         Permission.VIEW_ALL_TICKETS,
+        Permission.ASSIGN_TICKETS,
     },
     Role.RESPONSIBLE: {Permission.VIEW_EQUIPMENT, Permission.CREATE_TICKETS},
     Role.REQUESTER: {Permission.VIEW_EQUIPMENT, Permission.CREATE_TICKETS},

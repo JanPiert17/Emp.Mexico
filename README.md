@@ -9,6 +9,7 @@ Stack: Python 3.13+, Flask, PostgreSQL 17, SQLAlchemy, Flask-Migrate y Docker Co
 |---|---|---|
 | 1 | Acceso y usuarios (HU-01, HU-02, HU-03) | Terminado |
 | 2 | Catálogos, registro y consulta de tickets (HU-04, HU-05, HU-06) | Terminado |
+| 3 | Atención y seguimiento: asignación, estados y comentarios (HU-07, HU-08, HU-09) | Terminado |
 
 ## Requisitos
 
@@ -64,7 +65,7 @@ Todos con la contraseña `Demo2026!`. Son datos ficticios: no usar en producció
 | `soli.demo` | Solicitante | Activo |
 | `inactivo.demo` | Solicitante | Inactivo |
 
-El mismo comando también crea 5 áreas, 6 categorías, 17 equipos (uno de ellos inactivo) y 4 tickets de ejemplo inspirados en el brief: el no-break, la impresora 3D, la PC sin video y la compresora. Se puede ejecutar varias veces sin duplicar datos.
+El mismo comando también crea 5 áreas, 6 categorías, 17 equipos (uno de ellos inactivo) y tickets de ejemplo con su seguimiento completo, tomados de los casos del brief: el no-break (espera por presupuesto y compra), la impresora 3D (resuelta), un duplicado, la PC sin video (cerrada sin solución) y un preventivo sin asignar. Se puede ejecutar varias veces sin duplicar datos.
 
 ## Pruebas automáticas
 
@@ -98,7 +99,8 @@ app/
   users/              HU-03: administración de usuarios
   catalogs/           HU-04: áreas y categorías
   equipment/          HU-04: equipos y periodicidad preventiva
-  tickets/            HU-05 y HU-06: registro, evidencias, consulta y permisos
+  tickets/            HU-05 a HU-09: registro, evidencias, consulta, permisos y seguimiento
+                      (workflow.py: asignación, transiciones, comentarios y tiempos)
   common/             Errores de reglas compartidos
   main/               Página de inicio
   models/             Modelos de la base de datos

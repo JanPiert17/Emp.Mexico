@@ -1,4 +1,6 @@
-"""Tickets de mantenimiento (HU-05 y HU-06)."""
+"""Tickets de mantenimiento (HU-05 a HU-09)."""
+
+from sqlalchemy import DDL, event
 
 from app.extensions import db
 
@@ -46,8 +48,8 @@ class EquipmentCondition:
 
 
 class TicketStatus:
-    """Estados del ciclo de atención. En el Sprint 2 todo ticket nace ABIERTO;
-    las transiciones se implementan en el sprint de atención."""
+    """Estados del ciclo de atención (HU-08). Las transiciones permitidas
+    están en app/tickets/workflow.py."""
 
     OPEN = "abierto"
     ASSIGNED = "asignado"
@@ -83,6 +85,55 @@ class TicketStatus:
         CANCELLED: "closed",
         DUPLICATE: "closed",
     }
+    # Estados finales: ya no admiten cambios, comentarios ni asignaciones
+    FINAL = (CLOSED, CLOSED_UNRESOLVED, CANCELLED, DUPLICATE)
+    # Estados en los que el ticket sigue pendiente de atención
+    PENDING = (OPEN, ASSIGNED, IN_PROGRESS, ON_HOLD)
+
+
+class WaitReason:
+    """Por qué un ticket está en espera (los casos del brief)."""
+
+    BUDGET = "presupuesto"
+    PARTS = "refacciones"
+    EXTERNAL = "servicio_externo"
+    EQUIPMENT = "disponibilidad"
+    OTHER = "otro"
+
+    ALL = (BUDGET, PARTS, EXTERNAL, EQUIPMENT, OTHER)
+    LABELS = {
+        BUDGET: "Presupuesto",
+        PARTS: "Refacciones o compra",
+        EXTERNAL: "Servicio técnico externo",
+        EQUIPMENT: "Disponibilidad del equipo",
+        OTHER: "Otro motivo",
+    }
+
+
+class CommentKind:
+    """Tipo de comentario, para distinguir el conocimiento técnico (HU-09)."""
+
+    NOTE = "nota"
+    DIAGNOSIS = "diagnostico"
+    ACTIVITY = "actividad"
+    TEST = "prueba"
+    AGREEMENT = "acuerdo"
+
+    ALL = (NOTE, DIAGNOSIS, ACTIVITY, TEST, AGREEMENT)
+    LABELS = {
+        NOTE: "Nota",
+        DIAGNOSIS: "Diagnóstico",
+        ACTIVITY: "Actividad realizada",
+        TEST: "Prueba",
+        AGREEMENT: "Acuerdo",
+    }
+    HELP = {
+        NOTE: "Información general o avance.",
+        DIAGNOSIS: "Qué se encontró y cuál es la causa probable.",
+        ACTIVITY: "Qué se hizo: limpieza, ajuste, cambio de pieza…",
+        TEST: "Qué se probó y con qué resultado.",
+        AGREEMENT: "Algo que se acordó con el solicitante o un proveedor.",
+    }
 
 
 def _sql_list(values):
@@ -98,6 +149,10 @@ class Ticket(db.Model):
         db.CheckConstraint(
             f"equipment_condition IN ({_sql_list(EquipmentCondition.ALL)})", name="condition_valid"
         ),
+        db.CheckConstraint(
+            f"wait_reason IS NULL OR wait_reason IN ({_sql_list(WaitReason.ALL)})", name="wait_reason_valid"
+        ),
+        db.CheckConstraint("duplicate_of_id IS NULL OR duplicate_of_id <> id", name="not_duplicate_of_itself"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -118,6 +173,15 @@ class Ticket(db.Model):
     detected_by = db.Column(db.String(120), nullable=False)
     detected_at = db.Column(db.DateTime(timezone=True))
 
+    # --- Seguimiento (Sprint 3) ---
+    # Motivo de la espera actual (solo mientras está "en espera")
+    wait_reason = db.Column(db.String(20))
+    # Ticket que continúa la atención cuando este es un duplicado
+    duplicate_of_id = db.Column(db.Integer, db.ForeignKey("tickets.id"), index=True)
+    # Solución aplicada, motivo del cierre sin solución o justificación de la cancelación
+    closure_note = db.Column(db.Text)
+    closed_at = db.Column(db.DateTime(timezone=True))
+
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now(), index=True)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now(), onupdate=db.func.now()
@@ -131,6 +195,23 @@ class Ticket(db.Model):
         "TicketAttachment", back_populates="ticket", order_by="TicketAttachment.id", lazy="selectin"
     )
     events = db.relationship("TicketEvent", back_populates="ticket", order_by="TicketEvent.id", lazy="selectin")
+    comments = db.relationship(
+        "TicketComment", back_populates="ticket", order_by="TicketComment.id", lazy="selectin"
+    )
+    duplicate_of = db.relationship("Ticket", remote_side=[id], foreign_keys=[duplicate_of_id], backref="duplicates")
+
+    @property
+    def is_final(self):
+        return self.status in TicketStatus.FINAL
+
+    @property
+    def wait_reason_label(self):
+        return WaitReason.LABELS.get(self.wait_reason)
+
+    @property
+    def report_attachments(self):
+        """Evidencias del registro inicial (las de los comentarios van con cada comentario)."""
+        return [item for item in self.attachments if item.comment_id is None]
 
     @property
     def type_label(self):
@@ -170,9 +251,12 @@ class TicketAttachment(db.Model):
     content_type = db.Column(db.String(100), nullable=False)
     size_bytes = db.Column(db.Integer, nullable=False)
     uploaded_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    # Si se adjuntó en un comentario (HU-09); vacío si fue al registrar el ticket
+    comment_id = db.Column(db.Integer, db.ForeignKey("ticket_comments.id"), index=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
 
     ticket = db.relationship("Ticket", back_populates="attachments")
+    comment = db.relationship("TicketComment", back_populates="attachments")
     uploaded_by = db.relationship("User", lazy="joined")
 
     @property
@@ -189,8 +273,23 @@ class TicketAttachment(db.Model):
         return f"{size / (1024 * 1024):.1f} MB"
 
 
+class EventKind:
+    CREATED = "registrado"
+    ASSIGNED = "asignacion"
+    REASSIGNED = "reasignacion"
+    CLASSIFIED = "clasificacion"
+    STATUS = "estado"
+    CONDITION = "condicion"
+    DUPLICATE_LINKED = "duplicado_vinculado"
+
+
 class TicketEvent(db.Model):
-    """Historial del ticket. Solo se agregan eventos; nunca se editan ni borran."""
+    """Historial del ticket. Solo se agregan eventos; nunca se editan ni
+    borran (lo impide además un disparador en PostgreSQL).
+
+    Cada evento guarda el estado y la condición del equipo antes y después,
+    así se pueden calcular los tiempos de atención, espera y fuera de
+    servicio (HU-08, criterio 5)."""
 
     __tablename__ = "ticket_events"
 
@@ -199,7 +298,77 @@ class TicketEvent(db.Model):
     actor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     kind = db.Column(db.String(30), nullable=False)
     message = db.Column(db.String(255), nullable=False)
+    reason = db.Column(db.Text)  # motivo o nota escrita por la persona
+    from_status = db.Column(db.String(25))
+    to_status = db.Column(db.String(25))
+    from_condition = db.Column(db.String(20))
+    to_condition = db.Column(db.String(20))
+    # Valor anterior y nuevo en texto (responsable, prioridad, motivo de espera…)
+    from_value = db.Column(db.String(120))
+    to_value = db.Column(db.String(120))
+    # Persona asignada en este evento: quien fue responsable sigue pudiendo consultar el ticket
+    assignee_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
 
     ticket = db.relationship("Ticket", back_populates="events")
-    actor = db.relationship("User", lazy="joined")
+    actor = db.relationship("User", foreign_keys=[actor_id], lazy="joined")
+
+    @property
+    def to_status_label(self):
+        return TicketStatus.LABELS.get(self.to_status)
+
+
+class TicketComment(db.Model):
+    """Comentario de seguimiento (HU-09). El autor y la fecha los pone el
+    sistema y no se pueden modificar: no existe ruta para editar ni borrar,
+    y la base rechaza cualquier UPDATE o DELETE."""
+
+    __tablename__ = "ticket_comments"
+    __table_args__ = (
+        db.CheckConstraint(f"kind IN ({_sql_list(CommentKind.ALL)})", name="kind_valid"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(db.Integer, db.ForeignKey("tickets.id"), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default=CommentKind.NOTE)
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    ticket = db.relationship("Ticket", back_populates="comments")
+    author = db.relationship("User", lazy="joined")
+    attachments = db.relationship(
+        "TicketAttachment", back_populates="comment", order_by="TicketAttachment.id", lazy="selectin"
+    )
+
+    @property
+    def kind_label(self):
+        return CommentKind.LABELS[self.kind]
+
+
+# --- Historial inalterable --------------------------------------------------------
+# Un disparador de PostgreSQL rechaza cualquier modificación o borrado de
+# eventos, comentarios y evidencias. La misma instrucción está en la migración;
+# aquí se repite para que también exista en la base de pruebas (create_all).
+IMMUTABLE_FUNCTION = DDL(
+    """
+    CREATE OR REPLACE FUNCTION historial_inalterable() RETURNS trigger AS $$
+    BEGIN
+        RAISE EXCEPTION 'El historial del ticket no se puede modificar ni borrar (tabla %%)', TG_TABLE_NAME;
+    END;
+    $$ LANGUAGE plpgsql
+    """
+)
+IMMUTABLE_TABLES = ("ticket_events", "ticket_comments", "ticket_attachments")
+
+
+def _trigger_ddl(table):
+    return DDL(
+        f"CREATE TRIGGER {table}_inalterable BEFORE UPDATE OR DELETE ON {table} "
+        f"FOR EACH ROW EXECUTE FUNCTION historial_inalterable()"
+    )
+
+
+event.listen(db.Model.metadata, "before_create", IMMUTABLE_FUNCTION.execute_if(dialect="postgresql"))
+for _model in (TicketEvent, TicketComment, TicketAttachment):
+    event.listen(_model.__table__, "after_create", _trigger_ddl(_model.__tablename__).execute_if(dialect="postgresql"))

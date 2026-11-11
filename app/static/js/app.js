@@ -134,4 +134,38 @@
             add(event.dataTransfer.files);
         });
     });
+
+    // Ventanas de acción del ticket (<dialog> nativo).
+    // data-dialog-open="asignar" abre la ventana con id "dialog-asignar".
+    document.querySelectorAll("[data-dialog-open]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            var dialog = document.getElementById("dialog-" + button.getAttribute("data-dialog-open"));
+            if (!dialog) return;
+            dialog.showModal();
+            var first = dialog.querySelector("textarea, select, input:not([type=hidden]):not([type=radio])");
+            if (first) first.focus();
+        });
+    });
+    document.querySelectorAll("dialog").forEach(function (dialog) {
+        dialog.querySelectorAll("[data-dialog-close]").forEach(function (button) {
+            button.addEventListener("click", function () { dialog.close(); });
+        });
+        // Clic fuera del contenido: cerrar
+        dialog.addEventListener("click", function (event) {
+            if (event.target === dialog) dialog.close();
+        });
+        // Si el formulario volvió con errores, se abre de nuevo solo
+        if (dialog.hasAttribute("data-open-on-load")) {
+            dialog.showModal();
+            var invalid = dialog.querySelector("[aria-invalid=true], .field-error input, .field-error textarea, .field-error select");
+            if (invalid) invalid.focus();
+        }
+        // Evita enviar dos veces el mismo formulario
+        dialog.querySelectorAll("form").forEach(function (form) {
+            form.addEventListener("submit", function () {
+                var submit = form.querySelector("[type=submit]");
+                if (submit) setTimeout(function () { submit.disabled = true; }, 0);
+            });
+        });
+    });
 })();

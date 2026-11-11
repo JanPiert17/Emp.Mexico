@@ -170,7 +170,7 @@ def test_filtros_invalidos_se_ignoran(client, scenario):
 def test_detalle_muestra_datos_y_historial(client, scenario):
     login(client, "responsable")
     html = client.get(f"/tickets/{scenario['assigned']}").get_data(as_text=True)
-    for text in ("Taladro con ruido extraño", "TAL-01", "Taller", "Crítica", "Asignado", "Ticket registrado"):
+    for text in ("Taladro con ruido extraño", "TAL-01", "Taller", "Crítica", "Asignado", "registró el ticket"):
         assert text in html
 
 

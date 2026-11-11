@@ -183,3 +183,70 @@ def count(model):
 
 def upload_folder():
     return Path(_app.config["UPLOAD_FOLDER"])
+
+
+# --- Sprint 3: atención y seguimiento ---------------------------------------------
+
+def make_ticket(username="solicitante", equipment_id=None, title="Falla registrada para pruebas",
+                priority="media", condition="fuera_de_servicio", when=None, detected_at=None):
+    """Registra un ticket con el servicio real y devuelve su folio."""
+    from app.tickets.services import create_ticket
+
+    equipment_id = equipment_id or make_equipment(f"EQ-{count(Ticket) + 1}", "Equipo de prueba")
+    with in_app():
+        actor = db.session.execute(db.select(User).where(User.username == username)).scalar_one()
+        ticket = create_ticket(
+            actor=actor,
+            data={
+                "equipment_id": equipment_id, "request_type": "correctivo", "title": title,
+                "description": "Descripción suficientemente larga de la falla.",
+                "equipment_condition": condition, "priority": priority,
+                "detected_by": actor.full_name, "detected_at": detected_at,
+            },
+            files=[], when=when,
+        )
+        return ticket.folio
+
+
+def run_as(username, action, folio, **kwargs):
+    """Ejecuta una acción del flujo (workflow.assign, change_status…) como
+    si la hiciera esa persona. Sirve para preparar escenarios rápido."""
+    from app.tickets import workflow
+
+    with in_app():
+        actor = db.session.execute(db.select(User).where(User.username == username)).scalar_one()
+        ticket = db.session.execute(db.select(Ticket).where(Ticket.folio == folio)).scalar_one()
+        getattr(workflow, action)(actor, ticket, **kwargs)
+
+
+def user_id(username):
+    with in_app():
+        return db.session.execute(db.select(User.id).where(User.username == username)).scalar_one()
+
+
+def ticket_info(folio):
+    """Estado completo del ticket para comprobar resultados."""
+    with in_app():
+        t = db.session.execute(db.select(Ticket).where(Ticket.folio == folio)).scalar_one()
+        return {
+            "status": t.status,
+            "assignee_id": t.assignee_id,
+            "priority": t.priority,
+            "request_type": t.request_type,
+            "condition": t.equipment_condition,
+            "wait_reason": t.wait_reason,
+            "closure_note": t.closure_note,
+            "closed_at": t.closed_at,
+            "duplicate_of": t.duplicate_of.folio if t.duplicate_of else None,
+            "events": [
+                {"kind": e.kind, "from_status": e.from_status, "to_status": e.to_status, "reason": e.reason,
+                 "from_value": e.from_value, "to_value": e.to_value, "actor_id": e.actor_id,
+                 "assignee_id": e.assignee_id, "to_condition": e.to_condition}
+                for e in t.events
+            ],
+            "comments": [
+                {"id": c.id, "author_id": c.author_id, "kind": c.kind, "body": c.body, "created_at": c.created_at,
+                 "files": [a.original_name for a in c.attachments]}
+                for c in t.comments
+            ],
+        }

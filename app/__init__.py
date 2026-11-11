@@ -92,6 +92,16 @@ def _register_template_helpers(app, permission_cls, role_cls):
             value = value.replace(tzinfo=timezone.utc)
         return value.astimezone(local_tz).strftime(fmt)
 
+    @app.template_filter("duration")
+    def duration(seconds):
+        from app.tickets.workflow import format_duration
+        return format_duration(seconds)
+
+    @app.template_filter("initials")
+    def initials(name):
+        parts = [p for p in (name or "").split() if p]
+        return "".join(p[0] for p in parts[:2]).upper() or "?"
+
     @app.template_filter("local_date")
     def local_date(value):
         return value.strftime("%d/%m/%Y") if value else "—"
