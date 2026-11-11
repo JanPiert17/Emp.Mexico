@@ -1,0 +1,63 @@
+{% macro icon(name, cls="") -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro render_field(field, type=None, optional=False, span=False, placeholder=None) %}
+<div class="field{% if field.errors %} field-error{% endif %}{% if span %} span-2{% endif %}">
+    <label class="field-label" for="{{ field.id }}">
+        {{ field.label.text | replace(" (opcional)", "") }}{% if optional %} <span class="optional">(opcional)</span>{% endif %}
+    </label>
+    {% set attrs = {"class": "input"} %}
+    {% if type %}{% set _ = attrs.update({"type": type}) %}{% endif %}
+    {% if placeholder %}{% set _ = attrs.update({"placeholder": placeholder}) %}{% endif %}
+    {% if field.errors %}{% set _ = attrs.update({"aria-invalid": "true", "aria-describedby": field.id ~ "-error"}) %}{% endif %}
+    {{ field(**attrs) }}
+    {% if field.description %}<p class="field-help">{{ field.description }}</p>{% endif %}
+    {% for error in field.errors %}<p class="field-message" id="{{ field.id }}-error">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro render_choices(field, help=None, dots=None, span=True) %}
+<fieldset class="field{% if field.errors %} field-error{% endif %}{% if span %} span-2{% endif %}" style="border:0;padding:0;margin:0">
+    <legend class="field-label" style="margin-bottom:6px">{{ field.label.text }}</legend>
+    <div class="choices">
+        {% for option in field %}
+        <div class="choice">
+            {{ option() }}
+            <label for="{{ option.id }}">
+                <strong>{% if dots %}<span class="prio-dot" style="--prio: var(--prio-{{ option.data }})"></span>{% endif %}{{ option.label.text }}</strong>
+                {% if help and help.get(option.data) %}<span>{{ help[option.data] }}</span>{% endif %}
+            </label>
+        </div>
+        {% endfor %}
+    </div>
+    {% for error in field.errors %}<p class="field-message">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+</fieldset>
+{% endmacro %}
+
+{% macro status_pill(ticket) -%}
+<span class="pill pill-{{ ticket.status_tone }}">{{ ticket.status_label }}</span>
+{%- endmacro %}
+
+{% macro priority(ticket) -%}
+<span class="prio prio-{{ ticket.priority }}">{{ ticket.priority_label }}</span>
+{%- endmacro %}
+
+{% macro pagination(page, endpoint, args) %}
+{% if page.pages > 1 %}
+<nav class="pagination" aria-label="Paginación">
+    <span class="num">Página {{ page.page }} de {{ page.pages }}</span>
+    <div class="btns">
+        {% if page.has_prev %}<a class="btn btn-sm" href="{{ url_for(endpoint, page=page.prev_num, **args) }}">{{ icon("chevron-left", "icon-sm") }}Anterior</a>{% endif %}
+        {% if page.has_next %}<a class="btn btn-sm" href="{{ url_for(endpoint, page=page.next_num, **args) }}">Siguiente{{ icon("chevron-right", "icon-sm") }}</a>{% endif %}
+    </div>
+</nav>
+{% endif %}
+{% endmacro %}
+
+{# Lista de reglas de la contraseña; app.js marca en verde las que se cumplen #}
+{% macro password_rules(rules, target) %}
+<ul class="pw-rules" data-rules-for="{{ target }}" aria-label="Requisitos de la contraseña">
+    {% for key, text in rules %}<li data-rule="{{ key }}">{{ icon("check", "icon-xs") }}{{ text }}</li>{% endfor %}
+</ul>
+{% endmacro %}

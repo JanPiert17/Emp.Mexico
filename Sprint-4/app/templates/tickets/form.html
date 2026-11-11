@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, render_field, render_choices %}
+{% block title %}Reportar falla{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('tickets.list_tickets') }}">{{ icon("arrow-left", "icon-sm") }}Tickets</a>
+<div class="page-head">
+    <div><h1>{{ "Nueva atención: la falla volvió" if previous else "Reportar falla o mantenimiento" }}</h1><p>Al guardar recibirás un folio para darle seguimiento. Los campos marcados como opcionales se pueden dejar vacíos.</p></div>
+</div>
+
+{% if previous %}
+<div class="callout callout-open form-card">{{ icon("rotate-ccw", "icon-sm") }}
+    <div><strong>Nueva atención de <a class="folio" href="{{ url_for('tickets.detail', folio=previous.folio) }}">{{ previous.folio }}</a>.</strong> El ticket anterior ({{ previous.status_label | lower }}) queda vinculado con este, con todo su historial.</div>
+</div>
+{% endif %}
+<form class="panel form-card" method="post" enctype="multipart/form-data" novalidate data-busy-form>
+    {{ form.hidden_tag() }}
+    <div class="form-section">
+        <div class="form-section-head"><h2>Equipo</h2><p>Si no aparece en la lista, pide al administrador que lo registre.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.equipment_id, span=True) }}
+            {{ render_choices(form.request_type, help=TicketType.HELP) }}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Situación</h2><p>Escribe lo que viste, aunque no sepas la causa.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.title, span=True) }}
+            {{ render_field(form.description, span=True) }}
+            {{ render_choices(form.equipment_condition) }}
+            {{ render_choices(form.priority, help=Priority.HELP, dots=True) }}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Detección</h2><p>Quién lo notó y cuándo, para reconstruir lo que pasó.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.detected_by) }}
+            {{ render_field(form.detected_at, optional=True) }}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Evidencias</h2><p>Fotos del problema o documentos. Solo las verán las personas que participan en el ticket.</p></div>
+        <div class="form-fields">
+            <div class="field span-2{% if form.evidence.errors %} field-error{% endif %}">
+                <label class="dropzone" for="{{ form.evidence.id }}" data-dropzone data-list="#file-list"
+                       data-max-bytes="{{ config.MAX_FILE_SIZE }}" data-max-files="{{ config.MAX_FILES_PER_UPLOAD }}" data-allowed="{{ allowed_ext }}">
+                    {{ icon("paperclip") }}
+                    <strong>Arrastra archivos aquí o haz clic para elegirlos</strong>
+                    <span class="field-help">{{ allowed_label }} · hasta {{ config.MAX_FILE_SIZE // (1024 * 1024) }} MB cada uno · máximo {{ config.MAX_FILES_PER_UPLOAD }} archivos</span>
+                    {{ form.evidence(accept=".jpg,.jpeg,.png,.webp,.pdf", **({"aria-invalid": "true"} if form.evidence.errors else {})) }}
+                </label>
+                <ul class="file-list" id="file-list" aria-live="polite"></ul>
+                {% for error in form.evidence.errors %}<p class="field-message">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+                {% if form.errors and not form.evidence.errors %}<p class="field-help">Por seguridad, vuelve a seleccionar los archivos si los habías elegido.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-quiet" href="{{ url_for('tickets.list_tickets') }}">Cancelar</a>
+        {{ form.submit(class="btn btn-primary") }}
+    </div>
+</form>
+{% endblock %}

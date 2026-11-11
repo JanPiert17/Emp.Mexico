@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Iniciar sesión{% endblock %}
+{% block public %}
+<main class="login">
+    <section class="login-side" aria-hidden="true">
+        <div class="brand brand-light">
+            <span class="brand-mark">{{ icon("wrench") }}</span>
+            <span><strong>Mantenimiento</strong><small>Automatización y Software del Bajío</small></span>
+        </div>
+        <div class="login-pitch">
+            <h2>Cada falla, con su historia completa.</h2>
+            <ul>
+                <li>{{ icon("ticket", "icon-sm") }}Reporta fallas con folio y evidencias</li>
+                <li>{{ icon("user-check", "icon-sm") }}Sabe quién atiende cada solicitud</li>
+                <li>{{ icon("timer", "icon-sm") }}Mide atención, espera y tiempo fuera de servicio</li>
+            </ul>
+        </div>
+        <p class="login-side-foot">Uso interno · Hora de México</p>
+    </section>
+
+    <section class="login-main">
+        <div class="login-card">
+            <div class="brand login-brand-mobile">
+                <span class="brand-mark">{{ icon("wrench") }}</span>
+                <span><strong>Mantenimiento</strong><small>Automatización y Software del Bajío</small></span>
+            </div>
+            <h1>Iniciar sesión</h1>
+            <p class="login-lead">Entra con el correo y la contraseña que te asignó el administrador.</p>
+            <form method="post" novalidate data-busy-form>
+                {{ form.hidden_tag() }}
+                <div class="field{% if form.email.errors %} field-error{% endif %}">
+                    <label class="field-label" for="{{ form.email.id }}">{{ form.email.label.text }}</label>
+                    <div class="input-icon">
+                        {{ icon("user", "icon-sm") }}
+                        {{ form.email(class="input", **({"aria-invalid": "true", "aria-describedby": "email-error"} if form.email.errors else {})) }}
+                    </div>
+                    {% for error in form.email.errors %}<p class="field-message" id="email-error">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+                </div>
+                <div class="field{% if form.password.errors %} field-error{% endif %}">
+                    <label class="field-label" for="{{ form.password.id }}">{{ form.password.label.text }}</label>
+                    <div class="input-icon input-reveal">
+                        {{ icon("lock", "icon-sm") }}
+                        {{ form.password(class="input", **({"aria-invalid": "true", "aria-describedby": "password-error"} if form.password.errors else {})) }}
+                        <button class="reveal" type="button" data-reveal="{{ form.password.id }}" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <p class="field-help caps-warning" data-caps-for="{{ form.password.id }}" hidden>{{ icon("triangle-alert", "icon-xs") }}Las mayúsculas están activadas.</p>
+                    {% for error in form.password.errors %}<p class="field-message" id="password-error">{{ icon("circle-alert", "icon-sm") }}{{ error }}</p>{% endfor %}
+                </div>
+                {{ form.submit(class="btn btn-primary btn-block btn-lg") }}
+            </form>
+            <p class="login-foot">{{ icon("info", "icon-xs") }}¿Olvidaste tu contraseña? El administrador del sistema puede restablecerla.</p>
+        </div>
+    </section>
+</main>
+{% endblock %}

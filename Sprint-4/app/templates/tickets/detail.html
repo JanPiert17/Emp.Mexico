@@ -1,0 +1,399 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, priority %}
+{% from "tickets/_detail_macros.html" import dialog, radio_cards, textarea, field_errors, event_item, comment_item, cost_item with context %}
+{% block title %}{{ ticket.folio }} · {{ ticket.title }}{% endblock %}
+{% block content %}
+{% set is_admin = "administrador" in roles %}
+{% set can_update_condition = not ticket.is_final and (is_admin or "responsable" in roles) %}
+
+<a class="back-link" href="{{ url_for('tickets.list_tickets') }}">{{ icon("arrow-left", "icon-sm") }}Tickets</a>
+
+{# --- Encabezado ------------------------------------------------------------ #}
+<div class="ticket-head">
+    <div class="detail-title">
+        <h1>{{ ticket.title }}</h1>
+        <div class="meta">
+            <span class="mono">{{ ticket.folio }}</span>
+            {{ status_pill(ticket) }}
+            {{ priority(ticket) }}
+            <span>{{ ticket.type_label }}</span>
+        </div>
+    </div>
+    {% if transitions or can_assign or can_follow_up or (is_admin and not ticket.is_final) %}
+    <div class="ticket-actions" role="group" aria-label="Acciones del ticket">
+        {% if can_follow_up %}
+        <a class="btn btn-primary" href="{{ url_for('tickets.create', anterior=ticket.folio) }}">{{ icon("rotate-ccw", "icon-sm") }}Volvió a fallar</a>
+        {% endif %}
+        {# Orden: acción principal, acciones de administración y al final las que cierran el ticket #}
+        {% for group in ("primary", "", "danger") %}
+            {% if group == "danger" %}
+                {% if can_assign and ticket.assignee %}
+                <button class="btn" type="button" data-dialog-open="asignar">{{ icon("user-plus", "icon-sm") }}Reasignar</button>
+                {% endif %}
+                {% if is_admin and not ticket.is_final %}
+                <button class="btn" type="button" data-dialog-open="clasificar">{{ icon("tags", "icon-sm") }}Clasificar</button>
+                {% endif %}
+            {% endif %}
+            {% for t in transitions if t.style == group %}
+                {% if t.needs_reason %}
+                <button class="btn {{ 'btn-primary' if t.style == 'primary' else ('btn-danger-quiet' if t.style == 'danger' else '') }}" type="button" data-dialog-open="estado-{{ t.to }}">{{ t.label }}</button>
+                {% else %}
+                <form class="inline-form" method="post" action="{{ url_for('tickets.change_status', folio=ticket.folio) }}">
+                    {% set f = status_form_for(t) %}{{ f.csrf_token }}{{ f.to_status }}{{ f.expected_status }}
+                    <button class="btn {{ 'btn-primary' if t.style == 'primary' else '' }}" type="submit">{% if t.to == 'en_atencion' %}{{ icon("play", "icon-sm") }}{% elif t.to == 'cerrado' %}{{ icon("check", "icon-sm") }}{% endif %}{{ t.label }}</button>
+                </form>
+                {% endif %}
+            {% endfor %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{# --- Aviso según la situación del ticket ---------------------------------- #}
+{% if ticket.status == "abierto" %}
+<div class="callout callout-open">{{ icon("user", "icon-sm") }}
+    <div><strong>Sin responsable.</strong> {% if can_assign %}Asigna a alguien para que le dé seguimiento.{% else %}El encargado de TI lo revisará y asignará un responsable.{% endif %}</div>
+    {% if can_assign %}<button class="btn btn-sm btn-primary" type="button" data-dialog-open="asignar">Asignar responsable</button>{% endif %}
+</div>
+{% elif ticket.status == "en_espera" %}
+<div class="callout callout-waiting">{{ icon("hourglass", "icon-sm") }}
+    <div><strong>En espera: {{ ticket.wait_reason_label | lower }}.</strong> Mientras espera, este tiempo se cuenta aparte del tiempo de atención.</div>
+</div>
+{% elif ticket.status == "resuelto" %}
+<div class="callout callout-done">{{ icon("check", "icon-sm") }}
+    <div><strong>Solución aplicada.</strong> <span class="prose">{{ ticket.closure_note }}</span>
+        {% if "solicitante" in roles %}<span class="callout-hint">Revisa que el problema quedó resuelto y confirma el cierre, o reábrelo si sigue fallando.</span>{% endif %}</div>
+</div>
+{% elif ticket.status == "duplicado" and ticket.duplicate_of %}
+<div class="callout callout-closed">{{ icon("copy", "icon-sm") }}
+    <div><strong>Duplicado.</strong> La atención continúa en <a class="folio" href="{{ url_for('tickets.detail', folio=ticket.duplicate_of.folio) }}">{{ ticket.duplicate_of.folio }}</a>. <span class="prose">{{ ticket.closure_note }}</span></div>
+</div>
+{% elif ticket.status == "cancelado" %}
+<div class="callout callout-closed">{{ icon("ban", "icon-sm") }}
+    <div><strong>Cancelado.</strong> <span class="prose">{{ ticket.closure_note }}</span></div>
+</div>
+{% elif ticket.status == "cerrado_sin_solucion" %}
+<div class="callout callout-closed">{{ icon("circle-x", "icon-sm") }}
+    <div><strong>Cerrado sin solución.</strong> <span class="prose">{{ ticket.closure_note }}</span>
+        {% if ticket.attempts_note %}<span class="callout-hint"><strong>Lo que se intentó:</strong> <span class="prose">{{ ticket.attempts_note }}</span></span>{% endif %}
+        {% if can_follow_up %}<span class="callout-hint">Si se consigue el presupuesto o la falla cambia, usa «Volvió a fallar» para abrir una nueva atención con este historial.</span>{% endif %}</div>
+</div>
+{% elif ticket.status == "cerrado" %}
+<div class="callout callout-done">{{ icon("circle-check", "icon-sm") }}
+    <div><strong>Cerrado.</strong> {% if ticket.closure_note %}<span class="prose">{{ ticket.closure_note }}</span>{% endif %}</div>
+</div>
+{% endif %}
+
+{% if ticket.previous_ticket %}
+<div class="callout callout-open">{{ icon("rotate-ccw", "icon-sm") }}
+    <div><strong>Nueva atención.</strong> La falla ya se había atendido en <a class="folio" href="{{ url_for('tickets.detail', folio=ticket.previous_ticket.folio) }}">{{ ticket.previous_ticket.folio }}</a> ({{ ticket.previous_ticket.status_label | lower }}). Revisa ese historial antes de empezar.</div>
+</div>
+{% endif %}
+
+<div class="detail-grid">
+    <div class="stack">
+        {# --- Reporte inicial ------------------------------------------------- #}
+        <section class="panel">
+            <div class="panel-head"><h2>Reporte</h2><span class="muted" style="font-size:.8125rem">{{ ticket.requester.full_name }} · {{ ticket.created_at | local_datetime }}</span></div>
+            <div class="panel-body stack" style="gap:16px">
+                <p class="prose">{{ ticket.description }}</p>
+                {% if ticket.report_attachments %}
+                <div class="evidence-grid">
+                    {% for file in ticket.report_attachments %}
+                    {% set url = url_for('tickets.download_evidence', folio=ticket.folio, attachment_id=file.id) %}
+                    <a class="evidence" href="{{ url }}" {% if file.is_image %}target="_blank" rel="noopener"{% endif %}>
+                        <span class="evidence-thumb">{% if file.is_image %}<img src="{{ url }}" alt="{{ file.original_name }}" loading="lazy">{% else %}{{ icon("file-text") }}{% endif %}</span>
+                        <span title="{{ file.original_name }}">{{ file.original_name }}</span>
+                        <small class="num">{{ file.size_label }} · {{ "Ver" if file.is_image else "Descargar" }}</small>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        {# --- Seguimiento cronológico (HU-09) --------------------------------- #}
+        <section class="panel" id="seguimiento">
+            <div class="panel-head">
+                <div>
+                    <h2>Historial</h2>
+                    <p class="panel-sub num">{{ ticket.events | length }} {{ "cambio" if ticket.events | length == 1 else "cambios" }} · {{ ticket.comments | length }} {{ "comentario" if ticket.comments | length == 1 else "comentarios" }}{% if ticket.costs %} · {{ ticket.costs | length }} {{ "costo" if ticket.costs | length == 1 else "costos" }}{% endif %} · no se puede editar ni borrar</p>
+                </div>
+                <div class="page-actions">
+                    <div class="track-filter" role="group" aria-label="Mostrar en el historial" data-track-filter="historial">
+                        <button type="button" data-show="todo" aria-pressed="true">Todo</button>
+                        <button type="button" data-show="cambios" aria-pressed="false">Cambios</button>
+                        <button type="button" data-show="comentarios" aria-pressed="false">Comentarios</button>
+                    </div>
+                    <button class="btn btn-sm btn-quiet" type="button" data-print>Imprimir</button>
+                </div>
+            </div>
+            <ol class="track" id="historial" data-show="todo">
+                {% for kind, item in timeline %}
+                    {% if kind == "event" %}{{ event_item(item) }}{% elif kind == "cost" %}{{ cost_item(item) }}{% else %}{{ comment_item(item, ticket) }}{% endif %}
+                {% endfor %}
+            </ol>
+
+            {% if can_comment %}
+            <form class="composer" id="comentar" method="post" action="{{ url_for('tickets.add_comment', folio=ticket.folio) }}" enctype="multipart/form-data" novalidate>
+                {{ comment_form.csrf_token }}
+                <span class="avatar avatar-sm" aria-hidden="true">{{ current_user.full_name | initials }}</span>
+                <div class="composer-box{% if comment_form.body.errors %} field-error{% endif %}">
+                    <label class="sr-only" for="{{ comment_form.body.id }}">Comentario</label>
+                    {{ comment_form.body(class="composer-input", rows=3, placeholder="Escribe un diagnóstico, una actividad realizada, el resultado de una prueba…", **({"aria-invalid": "true", "autofocus": true} if comment_form.body.errors else {})) }}
+                    <div class="composer-kinds" role="radiogroup" aria-label="Tipo de comentario">
+                        {% for option in comment_form.kind %}
+                        <span class="kind-option">{{ option() }}<label for="{{ option.id }}" title="{{ CommentKind.HELP[option.data] }}">{{ option.label.text }}</label></span>
+                        {% endfor %}
+                    </div>
+                    <ul class="file-list composer-files" id="comment-files" aria-live="polite"></ul>
+                    <div class="composer-foot">
+                        <label class="btn btn-sm btn-quiet composer-attach" for="{{ comment_form.evidence.id }}" data-dropzone data-list="#comment-files"
+                               data-max-bytes="{{ config.MAX_FILE_SIZE }}" data-max-files="{{ config.MAX_FILES_PER_UPLOAD }}" data-allowed="{{ allowed_ext }}">
+                            {{ icon("paperclip", "icon-sm") }}Adjuntar
+                            {{ comment_form.evidence(accept=".jpg,.jpeg,.png,.webp,.pdf") }}
+                        </label>
+                        <span class="composer-hint">{{ allowed_label }} · hasta {{ config.MAX_FILE_SIZE // (1024 * 1024) }} MB</span>
+                        <button class="btn btn-sm btn-primary" type="submit">{{ icon("send", "icon-sm") }}Comentar</button>
+                    </div>
+                </div>
+                <div class="composer-errors">
+                    {{ field_errors(comment_form.body) }}{{ field_errors(comment_form.kind) }}{{ field_errors(comment_form.evidence) }}
+                    {% if comment_form.errors and not comment_form.evidence.errors %}<p class="field-help">Si habías adjuntado archivos, vuelve a seleccionarlos.</p>{% endif %}
+                </div>
+            </form>
+            {% elif ticket.is_final %}
+            <p class="track-closed">{{ icon("lock", "icon-sm") }}El ticket está cerrado: el seguimiento queda como registro y ya no admite comentarios.</p>
+            {% else %}
+            <p class="track-closed">{{ icon("info", "icon-sm") }}Puedes consultar el seguimiento; comentan el solicitante, el responsable actual y el administrador.</p>
+            {% endif %}
+        </section>
+    </div>
+
+    <aside class="stack">
+        {# --- Responsable (HU-07) ---------------------------------------------- #}
+        <section class="panel">
+            <div class="panel-head"><h2>Responsable</h2>
+                {% if can_assign %}<button class="btn btn-sm btn-quiet" type="button" data-dialog-open="asignar">{{ "Reasignar" if ticket.assignee else "Asignar" }}</button>{% endif %}
+            </div>
+            <div class="panel-body">
+                {% if ticket.assignee %}
+                <div class="person">
+                    <span class="avatar" aria-hidden="true">{{ ticket.assignee.full_name | initials }}</span>
+                    <div><strong>{{ ticket.assignee.full_name }}</strong><small>{{ ticket.assignee.role_label }}</small></div>
+                </div>
+                {% set assignments = ticket.events | selectattr("assignee_id") | list %}
+                {% if assignments | length > 1 %}<p class="person-note">{{ assignments | length - 1 }} {{ "responsable anterior" if assignments | length == 2 else "responsables anteriores" }} · ver seguimiento</p>{% endif %}
+                {% else %}
+                <p class="muted" style="font-size:.875rem">Todavía sin responsable.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        {# --- Tiempos (HU-08, criterio 5) -------------------------------------- #}
+        <section class="panel">
+            <div class="panel-head"><h2>Tiempos</h2><span class="muted num" style="font-size:.8125rem">{{ times.total | duration }}{{ " y contando" if times.is_open }}</span></div>
+            <div class="panel-body">
+                {% if times.bar %}
+                <div class="time-bar" role="img" aria-label="Distribución del tiempo por estado">
+                    {% for seg in times.bar %}<span class="time-seg tone-{{ seg.tone }}" style="flex-grow: {{ '%.3f' % seg.share }}" title="{{ seg.label }}"></span>{% endfor %}
+                </div>
+                {% endif %}
+                <dl class="times">
+                    <div><dt><span class="key tone-active"></span>Atención</dt><dd class="num">{{ times.attention | duration }}</dd></div>
+                    <div><dt><span class="key tone-waiting"></span>En espera</dt><dd class="num">{{ times.waiting | duration }}</dd></div>
+                    {% for label, seconds in times.waiting_by_reason.items() %}
+                    <div class="sub"><dt>{{ label }}</dt><dd class="num">{{ seconds | duration }}</dd></div>
+                    {% endfor %}
+                    <div><dt><span class="key tone-open"></span>Sin asignar</dt><dd class="num">{{ times.unassigned | duration }}</dd></div>
+                    <div class="times-split"><dt><span class="key key-down"></span>Equipo fuera de servicio</dt><dd class="num">{{ times.out_of_service | duration }}</dd></div>
+                    {% if times.limited %}<div><dt><span class="key key-limited"></span>Operación limitada</dt><dd class="num">{{ times.limited | duration }}</dd></div>{% endif %}
+                </dl>
+            </div>
+        </section>
+
+        {# --- Costos (HU-10) ----------------------------------------------------- #}
+        {% if ticket.costs or can_add_cost %}
+        <section class="panel">
+            <div class="panel-head"><h2>Costos</h2>
+                {% if can_add_cost %}<button class="btn btn-sm btn-quiet" type="button" data-dialog-open="costo">Registrar</button>{% endif %}
+            </div>
+            <div class="panel-body">
+                {% if ticket.costs %}
+                <ul class="cost-list">
+                    {% for cost in ticket.costs %}<li><span>{{ cost.concept }}{% if cost.provider %}<small>{{ cost.provider }}</small>{% endif %}</span><strong class="num">{{ cost.amount | money }}</strong></li>{% endfor %}
+                </ul>
+                <div class="cost-total"><span>Total</span><strong class="num">{{ ticket.total_cost | money }}</strong></div>
+                {% else %}
+                <p class="muted" style="font-size:.875rem">Sin costos registrados. Registra refacciones, servicios externos o materiales.</p>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+
+        {# --- Equipo --------------------------------------------------------- #}
+        <section class="panel">
+            <div class="panel-head"><h2>Equipo</h2>
+                {% if can_update_condition %}<button class="btn btn-sm btn-quiet" type="button" data-dialog-open="condicion">Actualizar estado</button>{% endif %}
+            </div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Equipo</dt><dd><a href="{{ url_for('equipment.detail', equipment_id=ticket.equipment.id) }}">{{ ticket.equipment.code }} · {{ ticket.equipment.name }}</a></dd></div>
+                <div><dt>Área</dt><dd>{{ ticket.area.name }}</dd></div>
+                <div><dt>Estado</dt><dd><span class="condition condition-{{ ticket.equipment_condition }}">{{ ticket.condition_label }}</span></dd></div>
+            </dl>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>Detalles</h2></div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Solicitante</dt><dd>{{ ticket.requester.full_name }}</dd></div>
+                <div><dt>Detectó</dt><dd>{{ ticket.detected_by }}</dd></div>
+                <div><dt>Detectado</dt><dd class="num">{{ ticket.detected_at | local_datetime if ticket.detected_at else "No indicado" }}</dd></div>
+                <div><dt>Registrado</dt><dd class="num">{{ ticket.created_at | local_datetime }}</dd></div>
+                {% if ticket.closed_at %}<div><dt>Cerrado</dt><dd class="num">{{ ticket.closed_at | local_datetime }}</dd></div>{% endif %}
+                {% if ticket.duplicate_of %}<div><dt>Duplicado de</dt><dd><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.duplicate_of.folio) }}">{{ ticket.duplicate_of.folio }}</a></dd></div>{% endif %}
+                {% if ticket.previous_ticket %}<div><dt>Atención anterior</dt><dd><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.previous_ticket.folio) }}">{{ ticket.previous_ticket.folio }}</a></dd></div>{% endif %}
+                {% if ticket.follow_ups %}<div><dt>Nuevas atenciones</dt><dd>{% for f in ticket.follow_ups %}<a class="folio" href="{{ url_for('tickets.detail', folio=f.folio) }}">{{ f.folio }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>{% endif %}
+                {% if ticket.duplicates %}<div><dt>Duplicados</dt><dd>{% for d in ticket.duplicates %}<a class="folio" href="{{ url_for('tickets.detail', folio=d.folio) }}">{{ d.folio }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>{% endif %}
+            </dl>
+        </section>
+    </aside>
+</div>
+
+{# --- Ventanas de acción ------------------------------------------------------ #}
+{% if can_assign %}
+{% call dialog("asignar", "Reasignar ticket" if ticket.assignee else "Asignar responsable",
+               "El cambio queda en el seguimiento con su motivo." if ticket.assignee else "La persona asignada podrá atender el ticket y cambiar su estado.",
+               open_dialog == "asignar") %}
+<form method="post" action="{{ url_for('tickets.assign', folio=ticket.folio) }}" novalidate>
+    {{ assign_form.csrf_token }}{{ assign_form.expected_status }}
+    <div class="dialog-body">
+        {% if ticket.assignee %}<p class="dialog-current">Responsable actual: <strong>{{ ticket.assignee.full_name }}</strong></p>{% endif %}
+        <div class="field{% if assign_form.assignee_id.errors %} field-error{% endif %}">
+            <label class="field-label" for="{{ assign_form.assignee_id.id }}">{{ "Nuevo responsable" if ticket.assignee else "Responsable" }}</label>
+            {{ assign_form.assignee_id(class="input") }}
+            {{ field_errors(assign_form.assignee_id) }}
+        </div>
+        {{ textarea(assign_form.reason, "Motivo de la reasignación" if ticket.assignee else "Nota", required=ticket.assignee is not none,
+                    placeholder="Ejemplo: Rubén está de vacaciones; Ana conoce este equipo." if ticket.assignee else "Indicaciones para el responsable", rows=3) }}
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn btn-primary" type="submit">{{ "Reasignar" if ticket.assignee else "Asignar" }}</button>
+    </div>
+</form>
+{% endcall %}
+{% endif %}
+
+{% if is_admin and not ticket.is_final %}
+{% call dialog("clasificar", "Clasificar ticket", "Revisa el tipo y la prioridad que indicó el solicitante.", open_dialog == "clasificar") %}
+<form method="post" action="{{ url_for('tickets.classify', folio=ticket.folio) }}" novalidate>
+    {{ classify_form.csrf_token }}
+    <div class="dialog-body">
+        {{ radio_cards(classify_form.request_type, help=TicketType.HELP, columns=2) }}
+        {{ radio_cards(classify_form.priority, help=Priority.HELP, columns=2) }}
+        {{ textarea(classify_form.reason, "Nota", placeholder="Por qué cambia la clasificación", rows=2) }}
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn btn-primary" type="submit">Guardar clasificación</button>
+    </div>
+</form>
+{% endcall %}
+{% endif %}
+
+{% if can_update_condition %}
+{% call dialog("condicion", "Estado del equipo", "Sirve para medir cuánto tiempo estuvo fuera de servicio.", open_dialog == "condicion") %}
+<form method="post" action="{{ url_for('tickets.change_condition', folio=ticket.folio) }}" novalidate>
+    {{ condition_form.csrf_token }}
+    <div class="dialog-body">
+        {{ radio_cards(condition_form.condition, columns=3) }}
+        {{ textarea(condition_form.reason, "Nota", placeholder="Ejemplo: funciona, pero solo con el ventilador externo", rows=2) }}
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn btn-primary" type="submit">Actualizar</button>
+    </div>
+</form>
+{% endcall %}
+{% endif %}
+
+{% if can_add_cost %}
+{% call dialog("costo", "Registrar costo", "Refacciones, servicio externo, materiales… Queda en el historial y no se puede borrar.", open_dialog == "costo") %}
+<form method="post" action="{{ url_for('tickets.add_cost', folio=ticket.folio) }}" novalidate>
+    {{ cost_form.csrf_token }}
+    <div class="dialog-body">
+        <div class="field{% if cost_form.concept.errors %} field-error{% endif %}">
+            <label class="field-label" for="{{ cost_form.concept.id }}">Concepto</label>
+            {{ cost_form.concept(class="input", placeholder="Ejemplo: 2 baterías 12 V 9 Ah", maxlength=160) }}
+            {{ field_errors(cost_form.concept) }}
+        </div>
+        <div class="form-fields" style="gap:16px">
+            <div class="field{% if cost_form.amount.errors %} field-error{% endif %}">
+                <label class="field-label" for="{{ cost_form.amount.id }}">Monto (MXN)</label>
+                <div class="input-icon input-money"><span aria-hidden="true">$</span>{{ cost_form.amount(class="input num", inputmode="decimal", placeholder="0.00") }}</div>
+                {{ field_errors(cost_form.amount) }}
+            </div>
+            <div class="field">
+                <label class="field-label" for="{{ cost_form.provider.id }}">Proveedor <span class="optional">(opcional)</span></label>
+                {{ cost_form.provider(class="input", placeholder="Ejemplo: Electrónica del Bajío") }}
+            </div>
+        </div>
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn btn-primary" type="submit">Registrar costo</button>
+    </div>
+</form>
+{% endcall %}
+{% endif %}
+
+{% set descriptions = {
+    "en_espera": "El tiempo en espera se cuenta aparte del tiempo de atención.",
+    "resuelto": "El solicitante podrá confirmar el cierre o reabrir el ticket.",
+    "cerrado_sin_solucion": "Úsalo cuando no fue posible reparar el equipo. El motivo queda registrado.",
+    "cancelado": "El ticket se cierra sin atenderse. La justificación queda registrada.",
+    "duplicado": "El ticket se cierra y queda vinculado al que continúa la atención.",
+    "en_atencion": "El ticket vuelve a atención. El motivo queda en el seguimiento.",
+} %}
+{% for t in transitions if t.needs_reason %}
+{% set f = status_form_for(t) %}
+{% call dialog("estado-" ~ t.to, t.label, descriptions.get(t.to), open_dialog == "estado-" ~ t.to) %}
+<form method="post" action="{{ url_for('tickets.change_status', folio=ticket.folio) }}" novalidate>
+    {{ f.csrf_token }}{{ f.to_status }}{{ f.expected_status }}
+    <div class="dialog-body">
+        {% if t.to == "en_espera" %}{{ radio_cards(f.wait_reason, columns=2) }}{% endif %}
+        {% if t.to == "duplicado" %}
+        <div class="field{% if f.duplicate_folio.errors %} field-error{% endif %}">
+            <label class="field-label" for="{{ f.duplicate_folio.id }}">{{ f.duplicate_folio.label.text }}</label>
+            {{ f.duplicate_folio(class="input mono", placeholder="MT-2026-00012", autocomplete="off") }}
+            {{ field_errors(f.duplicate_folio) }}
+        </div>
+        {% endif %}
+        {% set placeholders = {
+            "en_espera": "Ejemplo: Se pidió cotización de baterías; falta autorización de compra.",
+            "resuelto": "Qué se hizo y cómo se comprobó que funciona.",
+            "cerrado_sin_solucion": "Ejemplo: No hay presupuesto para el técnico externo; el equipo queda fuera de uso.",
+            "cancelado": "Ejemplo: Se reportó por error; el equipo funciona.",
+            "duplicado": "Ejemplo: Es la misma falla reportada ayer por otra persona.",
+            "en_atencion": "Qué sigue fallando.",
+        } %}
+        {{ textarea(f.reason, t.reason_label, placeholder=placeholders.get(t.to, ""), required=True) }}
+        {% if t.needs_attempts %}{{ textarea(f.attempts, "Lo que se intentó", placeholder="Ejemplo: se cambió la tarjeta de video y se reacomodó la RAM, sin resultado.", required=True, rows=3) }}{% endif %}
+        {% if t.to in ("en_espera", "resuelto", "cerrado_sin_solucion", "en_atencion") %}
+        <div class="field">
+            <label class="field-label" for="{{ f.condition.id }}-{{ t.to }}">{{ f.condition.label.text }}</label>
+            {{ f.condition(class="input", id=f.condition.id ~ "-" ~ t.to) }}
+            <p class="field-help">Si cambió, actualízalo aquí para que el tiempo fuera de servicio sea correcto.</p>
+        </div>
+        {% endif %}
+        {% if not f.reason.errors and f.errors %}{% for name, errors in f.errors.items() if name not in ("reason", "wait_reason", "duplicate_folio", "attempts") %}{% for e in errors %}<p class="field-message">{{ icon("circle-alert", "icon-sm") }}{{ e }}</p>{% endfor %}{% endfor %}{% endif %}
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn {{ 'btn-danger' if t.style == 'danger' else 'btn-primary' }}" type="submit">{{ t.label }}</button>
+    </div>
+</form>
+{% endcall %}
+{% endfor %}
+{% endblock %}

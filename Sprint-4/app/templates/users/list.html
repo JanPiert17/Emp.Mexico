@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Usuarios{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Usuarios</h1>
+        <p>Las cuentas no se eliminan: se desactivan, para que su historial siga visible en los tickets.</p>
+    </div>
+    <div class="page-actions"><a class="btn btn-primary" href="{{ url_for('users.create_user') }}">{{ icon("plus", "icon-sm") }}Nuevo usuario</a></div>
+</div>
+
+<section class="panel">
+    <form class="toolbar" method="get" role="search">
+        <div class="field grow">
+            <label class="field-label" for="q">Buscar</label>
+            <input class="input" type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Nombre, correo, usuario o área">
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="rol">Rol</label>
+            <select class="input" id="rol" name="rol">
+                <option value="">Todos</option>
+                {% for value, label in Role.CHOICES %}<option value="{{ value }}" {{ 'selected' if filters.rol == value }}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="field fixed">
+            <label class="field-label" for="estado">Estado</label>
+            <select class="input" id="estado" name="estado">
+                <option value="">Todos</option>
+                <option value="activos" {{ 'selected' if filters.estado == 'activos' }}>Activos</option>
+                <option value="inactivos" {{ 'selected' if filters.estado == 'inactivos' }}>Inactivos</option>
+            </select>
+        </div>
+        <div class="toolbar-actions">
+            {% if filters.q or filters.rol or filters.estado %}<a class="btn btn-quiet" href="{{ url_for('users.list_users') }}">Limpiar</a>{% endif %}
+            <button class="btn" type="submit">{{ icon("funnel", "icon-sm") }}Filtrar</button>
+        </div>
+    </form>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Área</th><th scope="col">Estado</th><th scope="col">Último acceso</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>
+            {% for user in users %}
+            <tr class="{{ 'is-inactive' if not user.is_active }}">
+                <td><span class="cell-main">{{ user.full_name }}</span><span class="cell-sub">{{ user.email }} · <span class="mono">{{ user.username }}</span></span></td>
+                <td>{{ user.role_label }}</td>
+                <td>{{ user.area or "—" }}</td>
+                <td>{% if user.is_active %}<span class="pill pill-ok">Activa</span>{% else %}<span class="pill pill-off">Inactiva</span>{% endif %}</td>
+                <td class="num muted">{{ user.last_login_at | local_datetime }}</td>
+                <td>
+                    <div class="actions">
+                        <a class="btn btn-sm btn-quiet" href="{{ url_for('users.edit_user', user_id=user.id) }}">Editar</a>
+                        <a class="btn btn-sm btn-quiet" href="{{ url_for('users.reset_password', user_id=user.id) }}">Contraseña</a>
+                        {% if user.id != current_user.id %}
+                        <form class="inline-form" method="post" action="{{ url_for('users.deactivate_user' if user.is_active else 'users.activate_user', user_id=user.id) }}">
+                            {{ action_form.hidden_tag() }}
+                            <button class="btn btn-sm {{ 'btn-danger-quiet' if user.is_active else 'btn-quiet' }}" type="submit">{{ "Desactivar" if user.is_active else "Activar" }}</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6"><div class="empty">{{ icon("search") }}<h3>Sin resultados</h3><p>Ningún usuario coincide con la búsqueda. Prueba con otro nombre o quita los filtros.</p></div></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

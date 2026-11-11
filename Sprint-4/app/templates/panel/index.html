@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Panel{% endblock %}
+{% block content %}
+{% set sees_all = current_user.can(Permission.VIEW_ALL_TICKETS) %}
+{% set any_filter = filters.desde or filters.hasta or filters.area or filters.categoria or filters.prioridad or filters.tipo or filters.responsable %}
+<div class="page-head">
+    <div>
+        <h1>Panel de mantenimiento</h1>
+        <p>{% if sees_all %}Resumen de todos los tickets del sistema.{% else %}Resumen de los tickets en los que participas.{% endif %} Las cifras respetan los filtros aplicados.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn" href="{{ url_for('panel.export', **export_args) }}">{{ icon("download", "icon-sm") }}Exportar CSV</a>
+    </div>
+</div>
+
+{# --- Filtros (una sola fila, arriba de todo) ----------------------------------- #}
+<form class="panel panel-filters toolbar" method="get" role="search" aria-label="Filtros del panel">
+    <div class="field fixed"><label class="field-label" for="desde">Registrados desde</label>
+        <input class="input" type="date" id="desde" name="desde" value="{{ filters.desde.isoformat() if filters.desde }}" max="{{ today.isoformat() }}"></div>
+    <div class="field fixed"><label class="field-label" for="hasta">Hasta</label>
+        <input class="input" type="date" id="hasta" name="hasta" value="{{ filters.hasta.isoformat() if filters.hasta }}" max="{{ today.isoformat() }}"></div>
+    <div class="field fixed"><label class="field-label" for="area">Área</label>
+        <select class="input" id="area" name="area"><option value="">Todas</option>{% for a in options.areas %}<option value="{{ a.id }}" {{ 'selected' if filters.area == a.id }}>{{ a.name }}</option>{% endfor %}</select></div>
+    <div class="field fixed"><label class="field-label" for="categoria">Categoría</label>
+        <select class="input" id="categoria" name="categoria"><option value="">Todas</option>{% for c in options.categories %}<option value="{{ c.id }}" {{ 'selected' if filters.categoria == c.id }}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="field fixed"><label class="field-label" for="prioridad">Prioridad</label>
+        <select class="input" id="prioridad" name="prioridad"><option value="">Todas</option>{% for p in Priority.ALL %}<option value="{{ p }}" {{ 'selected' if filters.prioridad == p }}>{{ Priority.LABELS[p] }}</option>{% endfor %}</select></div>
+    <div class="field fixed"><label class="field-label" for="tipo">Tipo</label>
+        <select class="input" id="tipo" name="tipo"><option value="">Todos</option>{% for t in TicketType.ALL %}<option value="{{ t }}" {{ 'selected' if filters.tipo == t }}>{{ TicketType.LABELS[t] }}</option>{% endfor %}</select></div>
+    <div class="field fixed"><label class="field-label" for="responsable">Responsable</label>
+        <select class="input" id="responsable" name="responsable"><option value="">Todos</option><option value="sin" {{ 'selected' if filters.responsable == 'sin' }}>Sin asignar</option>{% for u in options.assignees %}<option value="{{ u.id }}" {{ 'selected' if filters.responsable == u.id }}>{{ u.full_name }}</option>{% endfor %}</select></div>
+    <div class="toolbar-actions">
+        {% if any_filter %}<a class="btn btn-quiet" href="{{ url_for('panel.index') }}">Limpiar</a>{% endif %}
+        <button class="btn" type="submit">{{ icon("funnel", "icon-sm") }}Aplicar</button>
+    </div>
+</form>
+<p class="panel-scope num">{{ kpis.total }} {{ "ticket" if kpis.total == 1 else "tickets" }}{% if any_filter %} con los filtros aplicados{% endif %}</p>
+
+{# --- Indicadores principales ---------------------------------------------------- #}
+<div class="kpis">
+    <div class="kpi kpi-lead">
+        <span class="kpi-label">Pendientes</span>
+        <strong class="kpi-value num">{{ kpis.pending }}</strong>
+        <span class="kpi-help">{% if kpis.urgent_pending %}<span class="kpi-alert">{{ kpis.urgent_pending }} de prioridad alta o crítica</span>{% else %}Ninguno de prioridad alta o crítica{% endif %}</span>
+    </div>
+    <div class="kpi"><span class="kpi-label">Sin asignar</span><strong class="kpi-value num">{{ kpis.unassigned }}</strong><span class="kpi-help">Esperan responsable</span></div>
+    <div class="kpi"><span class="kpi-label">En atención</span><strong class="kpi-value num">{{ kpis.in_progress }}</strong><span class="kpi-help">Asignados o en curso</span></div>
+    <div class="kpi"><span class="kpi-label">En espera</span><strong class="kpi-value num">{{ kpis.waiting }}</strong><span class="kpi-help">Presupuesto, piezas o externos</span></div>
+    <div class="kpi"><span class="kpi-label">Por confirmar</span><strong class="kpi-value num">{{ kpis.to_confirm }}</strong><span class="kpi-help">Resueltos sin cerrar</span></div>
+</div>
+
+<div class="kpis kpis-secondary">
+    <div class="kpi"><span class="kpi-label">Cerrados con solución</span><strong class="kpi-value num">{{ kpis.closed }}</strong></div>
+    <div class="kpi"><span class="kpi-label">Cerrados sin solución</span><strong class="kpi-value num">{{ kpis.unresolved }}</strong></div>
+    <div class="kpi"><span class="kpi-label">Resolución promedio</span><strong class="kpi-value num">{{ kpis.avg_resolution | duration }}</strong><span class="kpi-help">Del registro al cierre</span></div>
+    <div class="kpi"><span class="kpi-label">Tiempo fuera de servicio</span><strong class="kpi-value num">{{ kpis.out_of_service_total | duration }}</strong><span class="kpi-help">Suma de los equipos</span></div>
+    <div class="kpi"><span class="kpi-label">Costo registrado</span><strong class="kpi-value num">{{ kpis.total_cost | money }}</strong><span class="kpi-help">MXN</span></div>
+</div>
+
+{% if kpis.total == 0 %}
+<section class="panel"><div class="empty">{{ icon("search") }}<h3>Sin tickets</h3><p>Ningún ticket cumple los filtros. Cambia el rango de fechas o quita algún filtro.</p>{% if any_filter %}<a class="btn" href="{{ url_for('panel.index') }}">Limpiar filtros</a>{% endif %}</div></section>
+{% else %}
+<div class="panel-grid">
+    {# Por estado: una sola serie → un solo color; la etiqueta dice el estado #}
+    <section class="panel">
+        <div class="panel-head"><h2>Tickets por estado</h2></div>
+        <div class="panel-body">
+            {% set peak = data.by_status | map(attribute=3) | max %}
+            <ul class="bars">
+                {% for key, label, tone, total in data.by_status %}
+                <li title="{{ label }}: {{ total }}"><span class="bar-label">{{ label }}</span>
+                    <span class="bar-track">{% if total %}<span class="bar-fill" style="width: {{ total / peak * 100 }}%"></span>{% endif %}</span>
+                    <span class="bar-value num">{{ total }}</span></li>
+                {% endfor %}
+            </ul>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head"><h2>Pendientes por prioridad</h2></div>
+        <div class="panel-body">
+            {% set peak = data.by_priority | map(attribute=2) | max %}
+            <ul class="bars">
+                {% for key, label, total in data.by_priority %}
+                <li title="{{ label }}: {{ total }}"><span class="bar-label"><span class="prio prio-{{ key }}">{{ label }}</span></span>
+                    <span class="bar-track">{% if total %}<span class="bar-fill bar-prio-{{ key }}" style="width: {{ total / peak * 100 }}%"></span>{% endif %}</span>
+                    <span class="bar-value num">{{ total }}</span></li>
+                {% endfor %}
+            </ul>
+            <p class="chart-note">Incluye abiertos, en atención, en espera y resueltos por confirmar.</p>
+        </div>
+    </section>
+
+    {# Registrados vs. cerrados por mes: dos series → leyenda + valores visibles #}
+    <section class="panel panel-wide">
+        <div class="panel-head"><h2>Registrados y cerrados por mes</h2>
+            <span class="legend"><span><i class="swatch swatch-created"></i>Registrados</span><span><i class="swatch swatch-closed"></i>Cerrados</span></span>
+        </div>
+        <div class="panel-body">
+            <div class="columns" role="table" aria-label="Tickets registrados y cerrados por mes">
+                {% for m in data.monthly %}
+                <div class="column-group" role="row">
+                    <div class="column-pair">
+                        <span class="column col-created" role="cell" style="height: {{ (m.created / m.peak * 100) | round(1) }}%" title="{{ m.label }} · registrados: {{ m.created }}"><b class="num">{{ m.created }}</b></span>
+                        <span class="column col-closed" role="cell" style="height: {{ (m.closed / m.peak * 100) | round(1) }}%" title="{{ m.label }} · cerrados: {{ m.closed }}"><b class="num">{{ m.closed }}</b></span>
+                    </div>
+                    <span class="column-label" role="rowheader">{{ m.label }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head"><h2>Carga por responsable</h2></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Responsable</th><th scope="col" class="num">Activos</th><th scope="col" class="num">En espera</th><th scope="col" class="num">Por confirmar</th><th scope="col" class="num">Cerrados</th></tr></thead>
+                <tbody>
+                {% for row in data.workload %}
+                <tr><td>{% if row.name == "Sin asignar" %}<span class="muted">Sin asignar</span>{% else %}{{ row.name }}{% endif %}</td>
+                    <td class="num">{{ row.active }}</td><td class="num">{{ row.waiting }}</td><td class="num">{{ row.to_confirm }}</td><td class="num muted">{{ row.closed }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head"><h2>Por área</h2><span class="legend"><span><i class="swatch swatch-created"></i>Pendientes</span><span><i class="swatch swatch-muted"></i>Cerrados</span></span></div>
+        <div class="panel-body">
+            {% set peak = data.by_area | map(attribute=3) | max %}
+            <ul class="bars">
+                {% for name, pending, closed, total in data.by_area %}
+                <li title="{{ name }}: {{ pending }} pendientes, {{ closed }} cerrados"><span class="bar-label">{{ name }}</span>
+                    <span class="bar-track bar-stack" style="--total: {{ total / peak * 100 }}%">
+                        {% if pending %}<span class="bar-fill" style="flex-grow: {{ pending }}"></span>{% endif %}
+                        {% if closed %}<span class="bar-fill bar-muted" style="flex-grow: {{ closed }}"></span>{% endif %}
+                    </span>
+                    <span class="bar-value num">{{ pending }} · {{ closed }}</span></li>
+                {% endfor %}
+            </ul>
+        </div>
+    </section>
+</div>
+{% endif %}
+
+{# --- Mantenimiento preventivo (criterio 4) --------------------------------------- #}
+<section class="panel" id="preventivos" style="margin-top:20px">
+    <div class="panel-head">
+        <div><h2>Mantenimiento preventivo</h2><p class="panel-sub">Próxima fecha = último preventivo cerrado + periodicidad. «Próximo» si vence en 14 días o menos.</p></div>
+        <div class="prev-counts">
+            <span class="status-chip st-vencido">{{ icon("triangle-alert", "icon-xs") }}{{ preventive.counts.vencido }} {{ "vencido" if preventive.counts.vencido == 1 else "vencidos" }}</span>
+            <span class="status-chip st-proximo">{{ icon("calendar-clock", "icon-xs") }}{{ preventive.counts.proximo }} {{ "próximo" if preventive.counts.proximo == 1 else "próximos" }}</span>
+            <span class="status-chip st-en_curso">{{ icon("wrench", "icon-xs") }}{{ preventive.counts.en_curso }} en curso</span>
+            <span class="status-chip st-al_dia">{{ icon("circle-check", "icon-xs") }}{{ preventive.counts.al_dia }} al día</span>
+        </div>
+    </div>
+    {% if preventive.rows %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Equipo</th><th scope="col">Periodicidad</th><th scope="col">Último preventivo</th><th scope="col">Próxima fecha</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acción</span></th></tr></thead>
+            <tbody>
+            {% for row in preventive.rows %}
+            {% set e = row.equipment %}
+            <tr>
+                <td><a class="row-link" href="{{ url_for('equipment.detail', equipment_id=e.id) }}"><span class="cell-main">{{ e.name }}</span><span class="cell-sub"><span class="mono">{{ e.code }}</span> · {{ e.area.name }}</span></a></td>
+                <td>{{ e.preventive_label }}</td>
+                <td class="num muted">{% if row.last_done %}<a class="folio" href="{{ url_for('tickets.detail', folio=row.last_done.folio) }}">{{ row.last_done.closed_at | local_datetime("%d/%m/%Y") }}</a>{% else %}Nunca{% endif %}</td>
+                <td class="num">{{ row.due.strftime("%d/%m/%Y") }}<span class="cell-sub">{% if row.days < 0 %}hace {{ -row.days }} {{ "día" if row.days == -1 else "días" }}{% elif row.days == 0 %}hoy{% else %}en {{ row.days }} {{ "día" if row.days == 1 else "días" }}{% endif %}</span></td>
+                <td><span class="status-chip st-{{ row.state }}">{{ preventive_labels[row.state] }}</span></td>
+                <td><div class="actions">
+                    {% if row.open_ticket %}<a class="btn btn-sm btn-quiet" href="{{ url_for('tickets.detail', folio=row.open_ticket.folio) }}">Ver {{ row.open_ticket.folio }}</a>
+                    {% elif row.state in ("vencido", "proximo") %}<a class="btn btn-sm" href="{{ url_for('tickets.create', equipo=e.id, tipo='preventivo') }}">{{ icon("plus", "icon-sm") }}Programar</a>{% endif %}
+                </div></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty">{{ icon("calendar-clock") }}<h3>Sin equipos con preventivo</h3><p>Configura la periodicidad al editar un equipo para que aparezca aquí.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

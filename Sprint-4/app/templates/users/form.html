@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_field, icon, password_rules %}
+{% block title %}{{ "Editar usuario" if user else "Nuevo usuario" }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('users.list_users') }}">{{ icon("arrow-left", "icon-sm") }}Usuarios</a>
+<div class="page-head"><h1>{{ "Editar a " ~ user.full_name if user else "Nuevo usuario" }}</h1></div>
+
+<form class="panel form-card" method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="form-section">
+        <div class="form-section-head"><h2>Cuenta</h2><p>La persona entra al sistema con su correo y su contraseña.</p></div>
+        <div class="form-fields">
+            {{ render_field(form.email, type="email", span=True, placeholder="nombre@empresa.com") }}
+            {{ render_field(form.username) }}
+            {{ render_field(form.role) }}
+            {% if form.password %}
+            {{ render_field(form.password) }}
+            {{ render_field(form.confirm) }}
+            <div class="span-2">{{ password_rules(rules, form.password.id) }}</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="form-section">
+        <div class="form-section-head"><h2>Datos de la persona</h2></div>
+        <div class="form-fields">
+            {{ render_field(form.full_name, span=True) }}
+            {{ render_field(form.area, optional=True) }}
+        </div>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-quiet" href="{{ url_for('users.list_users') }}">Cancelar</a>
+        {{ form.submit(class="btn btn-primary", value="Guardar cambios" if user else "Crear usuario") }}
+    </div>
+</form>
+{% endblock %}

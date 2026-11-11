@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, priority %}
+{% block title %}{{ equipment.code }} · {{ equipment.name }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('equipment.list_equipment') }}">{{ icon("arrow-left", "icon-sm") }}Equipos</a>
+<div class="page-head">
+    <div class="detail-title">
+        <h1>{{ equipment.name }}</h1>
+        <div class="meta">
+            <span class="mono">{{ equipment.code }}</span>
+            <span>{{ equipment.category.name }}</span>
+            <span>{{ equipment.area.name }}</span>
+            {% if not equipment.is_active %}<span class="pill pill-off">Inactivo</span>{% endif %}
+        </div>
+    </div>
+    <div class="page-actions">
+        {% if equipment.is_active %}<a class="btn btn-primary" href="{{ url_for('tickets.create', equipo=equipment.id) }}">{{ icon("plus", "icon-sm") }}Reportar falla</a>{% endif %}
+        {% if can_manage %}
+        <a class="btn" href="{{ url_for('equipment.edit', equipment_id=equipment.id) }}">{{ icon("pencil", "icon-sm") }}Editar</a>
+        <form class="inline-form" method="post" action="{{ url_for('equipment.deactivate' if equipment.is_active else 'equipment.activate', equipment_id=equipment.id) }}">
+            {{ action_form.hidden_tag() }}
+            <button class="btn {{ 'btn-danger-quiet' if equipment.is_active else '' }}" type="submit">{{ icon("power", "icon-sm") }}{{ "Desactivar" if equipment.is_active else "Activar" }}</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if not equipment.is_active %}
+<div class="note note-warning" style="margin-bottom:20px">{{ icon("triangle-alert", "icon-sm") }}<span>Este equipo está inactivo: no aparece al registrar tickets nuevos, pero conserva su historial.</span></div>
+{% endif %}
+
+<div class="detail-grid">
+    <section class="panel">
+        <div class="panel-head"><h2>Historial de tickets</h2>{% if tickets %}<span class="muted num">{{ tickets | length }}{{ " más recientes" if tickets | length == 10 }}</span>{% endif %}</div>
+        {% if tickets %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th scope="col">Folio</th><th scope="col">Situación</th><th scope="col">Prioridad</th><th scope="col">Estado</th><th scope="col">Registrado</th></tr></thead>
+                <tbody>
+                {% for ticket in tickets %}
+                <tr>
+                    <td><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.folio) }}">{{ ticket.folio }}</a></td>
+                    <td><a class="row-link" href="{{ url_for('tickets.detail', folio=ticket.folio) }}"><span class="cell-main">{{ ticket.title }}</span><span class="cell-sub">{{ ticket.type_label }} · {{ ticket.requester.full_name }}</span></a></td>
+                    <td>{{ priority(ticket) }}</td>
+                    <td>{{ status_pill(ticket) }}</td>
+                    <td class="num muted">{{ ticket.created_at | local_datetime }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if tickets | length == 10 %}<div class="panel-body" style="padding-top:12px"><a class="btn btn-sm btn-quiet" href="{{ url_for('tickets.list_tickets', equipo=equipment.id) }}">Ver todos los tickets del equipo{{ icon("chevron-right", "icon-sm") }}</a></div>{% endif %}
+        {% else %}
+        <div class="empty">{{ icon("inbox") }}<h3>Sin tickets{{ " visibles" if not current_user.can(Permission.VIEW_ALL_TICKETS) }}</h3><p>{% if current_user.can(Permission.VIEW_ALL_TICKETS) %}Este equipo todavía no tiene reportes de falla ni mantenimientos.{% else %}No has participado en tickets de este equipo.{% endif %}</p></div>
+        {% endif %}
+    </section>
+
+    <aside class="stack">
+        <section class="panel">
+            <div class="panel-head"><h2>Ficha del equipo</h2></div>
+            <dl class="facts panel-body" style="padding-top:4px;padding-bottom:4px">
+                <div><dt>Marca</dt><dd>{{ equipment.brand or "—" }}</dd></div>
+                <div><dt>Modelo</dt><dd>{{ equipment.model or "—" }}</dd></div>
+                <div><dt>Número de serie</dt><dd class="mono">{{ equipment.serial_number or "—" }}</dd></div>
+                <div><dt>Ubicación</dt><dd>{{ equipment.location or "—" }}</dd></div>
+                <div><dt>Registrado</dt><dd class="num">{{ equipment.created_at | local_datetime("%d/%m/%Y") }}</dd></div>
+            </dl>
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Mantenimiento preventivo</h2></div>
+            <div class="panel-body">
+                {% if equipment.has_preventive %}
+                <dl class="facts" style="margin-top:-10px;margin-bottom:-10px">
+                    <div><dt>Periodicidad</dt><dd>{{ equipment.preventive_label }}</dd></div>
+                    <div><dt>A partir del</dt><dd class="num">{{ equipment.preventive_since | local_date }}</dd></div>
+                    {% if preventive %}
+                    <div><dt>Próximo</dt><dd class="num">{{ preventive.due.strftime("%d/%m/%Y") }} <span class="status-chip st-{{ preventive.state }}">{{ preventive_labels[preventive.state] }}</span></dd></div>
+                    {% endif %}
+                </dl>
+                {% if preventive and preventive.state in ("vencido", "proximo") %}
+                <a class="btn btn-sm btn-block" style="margin-top:14px" href="{{ url_for('tickets.create', equipo=equipment.id, tipo='preventivo') }}">{{ icon("plus", "icon-sm") }}Programar preventivo</a>
+                {% endif %}
+                {% else %}
+                <p class="muted" style="font-size:.875rem">Sin periodicidad configurada.{% if can_manage %} Puedes agregarla al editar el equipo.{% endif %}</p>
+                {% endif %}
+            </div>
+        </section>
+        {% if equipment.notes %}
+        <section class="panel">
+            <div class="panel-head"><h2>Notas</h2></div>
+            <div class="panel-body prose" style="font-size:.875rem">{{ equipment.notes }}</div>
+        </section>
+        {% endif %}
+    </aside>
+</div>
+{% endblock %}

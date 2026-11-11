@@ -1,0 +1,101 @@
+{% from "_macros.html" import icon %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Inicio{% endblock %} · Mantenimiento</title>
+    <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <meta name="theme-color" content="#2b4f94">
+    <link rel="icon" href="{{ static_url('img/favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ static_url('css/styles.css') }}">
+    <script src="{{ static_url('js/app.js') }}" defer></script>
+</head>
+<body>
+{% include "_icons.svg" %}
+{% if current_user.is_authenticated %}
+<div class="app">
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('main.index') }}">
+            <span class="brand-mark">{{ icon("wrench") }}</span>
+            <span><strong>Mantenimiento</strong><small>Automatización y Software del Bajío</small></span>
+        </a>
+        {% set ep = request.endpoint or "" %}
+        <nav class="nav-group" aria-label="Principal">
+            <a class="nav-link" href="{{ url_for('main.index') }}" {% if ep == 'main.index' %}aria-current="page"{% endif %}>{{ icon("house") }}Inicio</a>
+            <a class="nav-link" href="{{ url_for('tickets.list_tickets') }}" {% if ep.startswith('tickets.') %}aria-current="page"{% endif %}>{{ icon("ticket") }}Tickets</a>
+            <a class="nav-link" href="{{ url_for('equipment.list_equipment') }}" {% if ep.startswith('equipment.') %}aria-current="page"{% endif %}>{{ icon("server") }}Equipos</a>
+        </nav>
+        {% if current_user.can(Permission.VIEW_PANEL) %}
+        <nav class="nav-group" aria-label="Gestión">
+            <span class="nav-title">Gestión</span>
+            <a class="nav-link" href="{{ url_for('panel.index') }}" {% if ep.startswith('panel.') %}aria-current="page"{% endif %}>{{ icon("activity") }}Panel</a>
+        </nav>
+        {% endif %}
+        {% if current_user.can(Permission.MANAGE_CATALOGS) or current_user.can(Permission.MANAGE_USERS) %}
+        <nav class="nav-group" aria-label="Administración">
+            <span class="nav-title">Administración</span>
+            {% if current_user.can(Permission.MANAGE_CATALOGS) %}
+            <a class="nav-link" href="{{ url_for('catalogs.list_items', slug='areas') }}" {% if ep.startswith('catalogs.') %}aria-current="page"{% endif %}>{{ icon("tags") }}Catálogos</a>
+            {% endif %}
+            {% if current_user.can(Permission.MANAGE_USERS) %}
+            <a class="nav-link" href="{{ url_for('users.list_users') }}" {% if ep.startswith('users.') %}aria-current="page"{% endif %}>{{ icon("users") }}Usuarios</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+        <p class="sidebar-foot">Hora de México · {{ now_local() }}</p>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <form class="folio-search" action="{{ url_for('tickets.search') }}" method="get" role="search">
+                {{ icon("search", "icon-sm") }}
+                <label class="sr-only" for="folio-search">Buscar ticket por folio</label>
+                <input class="input" id="folio-search" name="folio" placeholder="Ir a un folio, ej. MT-2026-00012" autocomplete="off" aria-keyshortcuts="/">
+                <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+            </form>
+            <div class="topbar-actions">
+                <a class="btn btn-primary" href="{{ url_for('tickets.create') }}" aria-label="Reportar falla">{{ icon("plus", "icon-sm") }}<span class="label">Reportar falla</span></a>
+                <div class="user-menu" data-menu>
+                    <button class="user-trigger" type="button" data-menu-trigger aria-expanded="false" aria-haspopup="menu">
+                        <span class="avatar" aria-hidden="true">{{ current_user.full_name[:1] | upper }}</span>
+                        <span class="who"><strong>{{ current_user.full_name }}</strong><small>{{ current_user.role_label }}</small></span>
+                        {{ icon("chevron-down", "icon-sm") }}
+                    </button>
+                    <div class="dropdown" data-menu-panel role="menu">
+                        <div class="dropdown-head"><strong>{{ current_user.full_name }}</strong>{{ current_user.email }}</div>
+                        <a class="dropdown-item" href="{{ url_for('auth.account') }}" role="menuitem">{{ icon("user", "icon-sm") }}Mi cuenta</a>
+                        <form method="post" action="{{ url_for('auth.logout') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="dropdown-item" type="submit" role="menuitem">{{ icon("log-out", "icon-sm") }}Cerrar sesión</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </header>
+        <main class="content" id="contenido">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% else %}
+{% block public %}{% endblock %}
+{% endif %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div class="toasts" role="status" aria-live="polite">
+    {% for category, message in messages %}
+    {% set glyph = {"success": "circle-check", "danger": "circle-alert", "warning": "triangle-alert"}.get(category, "info") %}
+    <div class="toast toast-{{ category }}">
+        {{ icon(glyph) }}
+        <p>{{ message }}</p>
+        <button class="toast-close" type="button" aria-label="Cerrar aviso">{{ icon("x", "icon-sm") }}</button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+<noscript><style>.toast { opacity: 1; transform: none; filter: none; }</style></noscript>
+</body>
+</html>

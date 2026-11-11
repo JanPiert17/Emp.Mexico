@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, render_field, password_rules %}
+{% block title %}Mi cuenta{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Mi cuenta</h1><p>Tus datos de acceso. Si algo no es correcto, pídele al administrador que lo actualice.</p></div></div>
+
+<div class="split">
+    <form class="panel" method="post" novalidate data-busy-form>
+        {{ form.hidden_tag() }}
+        <div class="panel-head"><h2>Cambiar contraseña</h2></div>
+        <div class="panel-body stack" style="gap:16px">
+            {{ render_field(form.current) }}
+            {{ render_field(form.password) }}
+            {{ password_rules(rules, form.password.id) }}
+            {{ render_field(form.confirm) }}
+            <p class="field-help">Al cambiarla se cierran tus sesiones abiertas en otros equipos.</p>
+        </div>
+        <div class="form-actions">{{ form.submit(class="btn btn-primary") }}</div>
+    </form>
+
+    <aside class="panel">
+        <div class="panel-head"><h2>Datos de la cuenta</h2></div>
+        <div class="panel-body">
+            <div class="person" style="margin-bottom:12px">
+                <span class="avatar" aria-hidden="true">{{ current_user.full_name | initials }}</span>
+                <div><strong>{{ current_user.full_name }}</strong><small>{{ current_user.role_label }}</small></div>
+            </div>
+            <dl class="facts">
+                <div><dt>Correo</dt><dd>{{ current_user.email }}</dd></div>
+                <div><dt>Usuario</dt><dd class="mono">{{ current_user.username }}</dd></div>
+                <div><dt>Área</dt><dd>{{ current_user.area or "—" }}</dd></div>
+                <div><dt>Último acceso</dt><dd class="num">{{ current_user.last_login_at | local_datetime }}</dd></div>
+            </dl>
+        </div>
+    </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}El archivo es demasiado grande{% endblock %}
+{% macro body() %}
+<section class="error-page">
+    <span class="code">Error 413</span>
+    <h1>El archivo es demasiado grande</h1>
+    <p>Cada evidencia puede pesar máximo {{ max_mb or 10 }} MB. Reduce el tamaño de la foto o del PDF e intenta de nuevo.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">{{ icon("arrow-left", "icon-sm") }}Volver al inicio</a>
+</section>
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block public %}<main class="auth">{{ body() }}</main>{% endblock %}
