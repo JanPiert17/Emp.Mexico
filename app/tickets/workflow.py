@@ -1,8 +1,9 @@
-"""Atención y seguimiento de tickets (Sprint 3).
+"""Atención y seguimiento de tickets (Sprints 3 y 4).
 
 - HU-07: clasificar, asignar y reasignar.
 - HU-08: cambiar de estado solo con transiciones válidas.
 - HU-09: comentarios con evidencias.
+- HU-10: solución, cierre sin solución con lo que se intentó, costos.
 - Cálculo de tiempos de atención, espera y fuera de servicio.
 
 Todas las reglas están aquí, separadas de las pantallas. Si una regla no se
@@ -11,6 +12,7 @@ cumple se lanza RuleError y el ticket no se modifica.
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 from app.auth.permissions import Permission, Role
 from app.common.errors import RuleError
@@ -23,6 +25,7 @@ from app.models import (
     Ticket,
     TicketAttachment,
     TicketComment,
+    TicketCost,
     TicketEvent,
     TicketStatus,
     TicketType,
@@ -65,6 +68,7 @@ class Transition:
     needs_reason: bool = False
     reason_label: str = "Motivo"
     style: str = ""       # "primary" o "danger" para el botón
+    needs_attempts: bool = False  # cierre sin solución: también pide qué se intentó
 
 
 def _t(to, label, actors, **extra):
@@ -87,11 +91,13 @@ TRANSITIONS = {
         _t(S.RESOLVED, "Marcar como resuelto", {ADMIN, ASSIGNEE}, needs_reason=True,
            reason_label="Solución aplicada", style="primary"),
         _t(S.ON_HOLD, "Poner en espera", {ADMIN, ASSIGNEE}, needs_reason=True),
-        _t(S.CLOSED_UNRESOLVED, "Cerrar sin solución", {ADMIN, ASSIGNEE}, needs_reason=True, style="danger"),
+        _t(S.CLOSED_UNRESOLVED, "Cerrar sin solución", {ADMIN, ASSIGNEE}, needs_reason=True,
+           reason_label="Justificación", needs_attempts=True, style="danger"),
     ],
     S.ON_HOLD: [
         _t(S.IN_PROGRESS, "Reanudar atención", {ADMIN, ASSIGNEE}, style="primary"),
-        _t(S.CLOSED_UNRESOLVED, "Cerrar sin solución", {ADMIN, ASSIGNEE}, needs_reason=True, style="danger"),
+        _t(S.CLOSED_UNRESOLVED, "Cerrar sin solución", {ADMIN, ASSIGNEE}, needs_reason=True,
+           reason_label="Justificación", needs_attempts=True, style="danger"),
         _t(S.CANCELLED, "Cancelar ticket", {ADMIN}, needs_reason=True, reason_label="Justificación", style="danger"),
     ],
     S.RESOLVED: [
@@ -143,7 +149,7 @@ def _check_expected_status(ticket, expected):
 
 
 def change_status(actor, ticket, *, to_status, reason=None, wait_reason=None, duplicate_folio=None,
-                  condition=None, expected_status=None, when=None):
+                  condition=None, expected_status=None, attempts=None, when=None):
     """Mueve el ticket a otro estado si la transición es válida (HU-08)."""
     _lock(ticket)
     _check_expected_status(ticket, expected_status)
@@ -157,6 +163,10 @@ def change_status(actor, ticket, *, to_status, reason=None, wait_reason=None, du
     reason = _clean_reason(reason)
     if transition.needs_reason:
         _require_reason(reason, transition.reason_label)
+    attempts = _clean_reason(attempts)
+    if transition.needs_attempts:
+        if not attempts or len(attempts) < MIN_REASON:
+            raise RuleError(f"Describe qué se intentó (al menos {MIN_REASON} caracteres).", "attempts")
 
     now = _now(when)
     event = TicketEvent(
@@ -186,6 +196,9 @@ def change_status(actor, ticket, *, to_status, reason=None, wait_reason=None, du
 
     if to_status in (S.RESOLVED, S.CLOSED_UNRESOLVED, S.CANCELLED, S.DUPLICATE):
         ticket.closure_note = reason
+    if to_status == S.CLOSED_UNRESOLVED:
+        ticket.attempts_note = attempts
+        event.reason = f"{reason}\n\nLo que se intentó: {attempts}"
     elif to_status == S.IN_PROGRESS and ticket.status == S.RESOLVED:
         ticket.closure_note = None  # se reabrió: la solución anterior queda en el historial
         event.message = "Reabrió el ticket"
@@ -365,13 +378,63 @@ def add_comment(actor, ticket, *, kind, body, files, when=None):
     return comment
 
 
+# --- Costos (HU-10) -------------------------------------------------------------------
+MAX_COST = Decimal("10000000")
+
+
+def can_add_cost(user, ticket):
+    return not ticket.is_final and bool(roles_in_ticket(user, ticket) & {ADMIN, ASSIGNEE})
+
+
+def parse_amount(raw):
+    """Acepta «1500», «1,500.50» o «$1 500». Devuelve Decimal con 2 decimales."""
+    text = str(raw or "").replace("$", "").replace(" ", "").replace(",", "")
+    try:
+        amount = Decimal(text).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        raise RuleError("Escribe el monto en pesos, por ejemplo 1500.50.", "amount") from None
+    if amount <= 0 or amount > MAX_COST:
+        raise RuleError("El monto debe ser mayor que cero y menor a 10 millones.", "amount")
+    return amount
+
+
+def add_cost(actor, ticket, *, concept, amount, provider=None, when=None):
+    """Registra un costo de la atención: refacciones, servicio externo, materiales…"""
+    if not can_add_cost(actor, ticket):
+        if ticket.is_final:
+            raise RuleError("El ticket ya está cerrado.")
+        raise RuleError("Solo el responsable o el administrador pueden registrar costos.")
+    concept = " ".join((concept or "").split())
+    if len(concept) < 3:
+        raise RuleError("Escribe en qué se gastó (al menos 3 caracteres).", "concept")
+    if len(concept) > 160:
+        raise RuleError("El concepto no puede superar 160 caracteres.", "concept")
+    cost = TicketCost(ticket_id=ticket.id, author_id=actor.id, concept=concept, amount=parse_amount(amount),
+                      provider=" ".join((provider or "").split())[:120] or None, created_at=_now(when))
+    db.session.add(cost)
+    db.session.commit()
+    return cost
+
+
 # --- Seguimiento cronológico ------------------------------------------------------------
 def timeline(ticket):
-    """Eventos y comentarios mezclados en orden cronológico (HU-09, criterio 3)."""
+    """Eventos, comentarios y costos mezclados en orden cronológico (HU-09 y HU-11)."""
+    order = {"event": 0, "cost": 1, "comment": 2}
     items = [("event", e.created_at, e.id, e) for e in ticket.events]
     items += [("comment", c.created_at, c.id, c) for c in ticket.comments]
-    items.sort(key=lambda item: (item[1], 0 if item[0] == "event" else 1, item[2]))
+    items += [("cost", c.created_at, c.id, c) for c in ticket.costs]
+    items.sort(key=lambda item: (item[1], order[item[0]], item[2]))
     return [(kind, obj) for kind, _, _, obj in items]
+
+
+# --- Nueva atención relacionada (HU-10, criterio 5) ------------------------------------
+REOPENABLE_BY_NEW_TICKET = (S.CLOSED, S.CLOSED_UNRESOLVED)
+
+
+def can_follow_up(user, ticket):
+    """Si la falla reapareció en un ticket ya cerrado, se abre una nueva atención
+    relacionada. La puede crear cualquiera que pueda consultar el ticket."""
+    return ticket.status in REOPENABLE_BY_NEW_TICKET and user.can(Permission.CREATE_TICKETS)
 
 
 # --- Tiempos (HU-08, criterio 5) ---------------------------------------------------------

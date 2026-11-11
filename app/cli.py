@@ -1,5 +1,6 @@
 """Comandos de administración: flask crear-admin, flask datos-demo."""
 
+import re
 from datetime import date, datetime, timedelta, timezone
 
 import click
@@ -23,6 +24,9 @@ from app.models import (
 from app.tickets import workflow
 from app.tickets.services import create_ticket
 from app.users import services
+
+# Dominio de los correos de demostración (.example está reservado: no es real)
+DEMO_DOMAIN = "bajio.example"
 
 # Datos ficticios basados en el brief (no son el inventario real de la empresa)
 DEMO_AREAS = [
@@ -64,29 +68,30 @@ DEMO_EQUIPMENT = [
 
 def register_cli(app):
     @app.cli.command("crear-admin")
-    @click.option("--usuario", prompt="Usuario del administrador")
+    @click.option("--correo", prompt="Correo del administrador")
     @click.option("--nombre", prompt="Nombre completo")
+    @click.option("--usuario", default=None, help="Identificador corto (por defecto, lo que va antes de la @).")
     @click.password_option("--contrasena", prompt="Contraseña", confirmation_prompt="Confirmar contraseña")
-    def create_admin(usuario, nombre, contrasena):
+    def create_admin(correo, nombre, usuario, contrasena):
         """Crea el primer administrador del sistema."""
-        if len(contrasena) < 8 or not any(c.isalpha() for c in contrasena) or not any(c.isdigit() for c in contrasena):
-            raise click.ClickException("La contraseña debe tener al menos 8 caracteres, con letras y números.")
+        username = usuario or re.sub(r"[^a-z0-9._-]", "", (correo or "").split("@")[0].lower()) or "admin"
         try:
             user = services.create_user(
-                username=usuario,
+                username=username,
                 full_name=nombre,
-                email=None,
+                email=correo,
                 area=None,
                 role=Role.ADMIN,
                 password=contrasena,
             )
         except services.UserRuleError as error:
             raise click.ClickException(error.message) from error
-        click.echo(f"Administrador «{user.username}» creado.")
+        click.echo(f"Administrador creado. Inicia sesión con {user.email}.")
 
     @app.cli.command("datos-demo")
     def demo_data():
         """Crea usuarios ficticios para la demostración (no usar en producción)."""
+        # Los correos usan el dominio reservado .example: son ficticios
         demo_users = [
             ("admin.demo", "Ana Administradora", Role.ADMIN, "Sistemas", True),
             ("resp.demo", "Rubén Responsable", Role.RESPONSIBLE, "Mantenimiento", True),
@@ -100,13 +105,15 @@ def register_cli(app):
             if exists:
                 continue
             user = services.create_user(
-                username=username, full_name=full_name, email=None, area=area, role=role, password=password
+                username=username, full_name=full_name, email=f"{username}@{DEMO_DOMAIN}",
+                area=area, role=role, password=password,
             )
             if not active:
                 user.is_active = False
                 db.session.commit()
             created += 1
-        click.echo(f"Usuarios de demostración creados: {created}. Contraseña de todos: {password}")
+        click.echo(f"Usuarios de demostración creados: {created}. Correos: admin.demo@{DEMO_DOMAIN}, "
+                   f"resp.demo@{DEMO_DOMAIN}, soli.demo@{DEMO_DOMAIN}. Contraseña de todos: {password}")
         _demo_catalogs()
 
     def _get_or_create(model, name, description):
@@ -190,6 +197,8 @@ def register_cli(app):
             workflow.change_status(resp, t, to_status=TicketStatus.ON_HOLD, wait_reason=WaitReason.PARTS,
                                    reason="Compra autorizada; esperando la entrega del proveedor.", when=at(t0, days=30, hours=2))
             workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, days=38))
+            workflow.add_cost(resp, t, concept="2 baterías 12 V 9 Ah", amount="1850.00",
+                              provider="Electrónica del Bajío", when=at(t0, days=38))
             workflow.add_comment(resp, t, kind=CommentKind.ACTIVITY, files=[], when=at(t0, days=38, hours=1),
                                  body="Se sustituyeron las dos baterías y se dejó cargando 8 horas.")
             workflow.add_comment(resp, t, kind=CommentKind.TEST, files=[], when=at(t0, days=39),
@@ -244,6 +253,8 @@ def register_cli(app):
                                    reason="Se pidió presupuesto a un técnico externo.", when=at(t0, days=2))
             workflow.change_status(resp, t, to_status=TicketStatus.CLOSED_UNRESOLVED,
                                    reason="No hay presupuesto para el técnico externo. El equipo queda fuera de uso.",
+                                   attempts="Otra tarjeta de video, reacomodo de la RAM, otro cable y otro monitor; "
+                                            "se revisaron foros del fabricante sin éxito.",
                                    when=at(t0, days=16))
             created += 1
 
@@ -253,6 +264,23 @@ def register_cli(app):
             new(admin, "COMP-01", TicketType.PREVENTIVE, Priority.LOW, EquipmentCondition.RUNNING, title,
                 "Mantenimiento preventivo mensual: purgar el tanque, revisar fugas y nivel de aceite.",
                 now - timedelta(hours=3))
+            created += 1
+
+        # Preventivos ya realizados: alimentan el panel (próximos y al día)
+        for code, title, days_ago, note in (
+            ("SRV-01", "Preventivo mensual del servidor", 20, "Limpieza de filtros, revisión de discos y respaldos."),
+            ("PLC-01", "Preventivo semestral del PLC de pruebas", 60, "Revisión de conexiones, fuente y respaldo del programa."),
+        ):
+            if exists(title):
+                continue
+            t0 = now - timedelta(days=days_ago, hours=4)
+            t = new(admin, code, TicketType.PREVENTIVE, Priority.LOW, EquipmentCondition.RUNNING, title,
+                    f"Mantenimiento preventivo programado. {note}", t0)
+            workflow.assign(admin, t, assignee_id=resp.id, when=at(t0, hours=1))
+            workflow.change_status(resp, t, to_status=TicketStatus.IN_PROGRESS, when=at(t0, hours=2))
+            workflow.change_status(resp, t, to_status=TicketStatus.RESOLVED, reason=f"Preventivo realizado. {note}",
+                                   when=at(t0, hours=3))
+            workflow.change_status(admin, t, to_status=TicketStatus.CLOSED, when=at(t0, hours=4))
             created += 1
 
         click.echo(f"Tickets de demostración creados: {created}")

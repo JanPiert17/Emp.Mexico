@@ -72,7 +72,7 @@ def make_user(app):
             user = User(
                 username=username,
                 full_name=extra.get("full_name", username.title()),
-                email=extra.get("email"),
+                email=extra.get("email") or email_of(username),
                 area=extra.get("area"),
                 role=role,
                 is_active=active,
@@ -100,8 +100,14 @@ def requester(make_user):
     return make_user("solicitante", Role.REQUESTER)
 
 
+def email_of(username):
+    """Correo de prueba de cada usuario: solicitante → solicitante@prueba.example"""
+    return username if "@" in username else f"{username}@prueba.example"
+
+
 def login(client, username, password=PASSWORD, follow=False):
-    return client.post("/login", data={"username": username, "password": password}, follow_redirects=follow)
+    """Inicia sesión con el correo (Sprint 4). Acepta el usuario o el correo."""
+    return client.post("/login", data={"email": email_of(username), "password": password}, follow_redirects=follow)
 
 
 def logout(client):

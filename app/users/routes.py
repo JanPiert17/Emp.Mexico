@@ -2,6 +2,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.auth.decorators import permission_required
+from app.auth.credentials import PASSWORD_RULES
 from app.auth.permissions import Permission, Role
 from app.extensions import db
 from app.models import User
@@ -35,7 +36,7 @@ def list_users():
     if search:
         pattern = f"%{search}%"
         query = query.where(
-            db.or_(User.username.ilike(pattern), User.full_name.ilike(pattern), User.area.ilike(pattern))
+            db.or_(User.username.ilike(pattern), User.full_name.ilike(pattern), User.email.ilike(pattern), User.area.ilike(pattern))
         )
     if role in Role.ALL:
         query = query.where(User.role == role)
@@ -73,7 +74,7 @@ def create_user():
             flash(f"Usuario «{user.username}» creado correctamente.", "success")
             return redirect(url_for("users.list_users"))
 
-    return render_template("users/form.html", form=form, user=None)
+    return render_template("users/form.html", form=form, user=None, rules=PASSWORD_RULES)
 
 
 @users_bp.route("/<int:user_id>/editar", methods=["GET", "POST"])
@@ -134,9 +135,9 @@ def deactivate_user(user_id):
 @permission_required(Permission.MANAGE_USERS)
 def reset_password(user_id):
     user = _get_user_or_404(user_id)
-    form = PasswordResetForm()
+    form = PasswordResetForm(user=user)
     if form.validate_on_submit():
         services.reset_password(user, form.password.data)
         flash(f"Contraseña de «{user.username}» actualizada. Sus sesiones abiertas se cerraron.", "success")
         return redirect(url_for("users.list_users"))
-    return render_template("users/password.html", form=form, user=user)
+    return render_template("users/password.html", form=form, user=user, rules=PASSWORD_RULES)

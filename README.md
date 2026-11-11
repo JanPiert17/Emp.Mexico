@@ -10,6 +10,7 @@ Stack: Python 3.13+, Flask, PostgreSQL 17, SQLAlchemy, Flask-Migrate y Docker Co
 | 1 | Acceso y usuarios (HU-01, HU-02, HU-03) | Terminado |
 | 2 | Catálogos, registro y consulta de tickets (HU-04, HU-05, HU-06) | Terminado |
 | 3 | Atención y seguimiento: asignación, estados y comentarios (HU-07, HU-08, HU-09) | Terminado |
+| 4 | Cierre, historial y panel (HU-10, HU-11, HU-12) + inicio de sesión con correo | Terminado |
 
 ## Requisitos
 
@@ -56,14 +57,14 @@ Abrir <http://127.0.0.1:5000>.
 
 ### Usuarios de demostración (`flask datos-demo`)
 
-Todos con la contraseña `Demo2026!`. Son datos ficticios: no usar en producción.
+Se inicia sesión con el **correo**. Todos tienen la contraseña `Demo2026!`. Son datos ficticios (el dominio `.example` está reservado): no usar en producción.
 
-| Usuario | Rol | Estado |
+| Correo | Rol | Estado |
 |---|---|---|
-| `admin.demo` | Administrador | Activo |
-| `resp.demo` | Responsable de mantenimiento | Activo |
-| `soli.demo` | Solicitante | Activo |
-| `inactivo.demo` | Solicitante | Inactivo |
+| `admin.demo@bajio.example` | Administrador | Activo |
+| `resp.demo@bajio.example` | Responsable de mantenimiento | Activo |
+| `soli.demo@bajio.example` | Solicitante | Activo |
+| `inactivo.demo@bajio.example` | Solicitante | Inactivo |
 
 El mismo comando también crea 5 áreas, 6 categorías, 17 equipos (uno de ellos inactivo) y tickets de ejemplo con su seguimiento completo, tomados de los casos del brief: el no-break (espera por presupuesto y compra), la impresora 3D (resuelta), un duplicado, la PC sin video (cerrada sin solución) y un preventivo sin asignar. Se puede ejecutar varias veces sin duplicar datos.
 
@@ -99,7 +100,8 @@ app/
   users/              HU-03: administración de usuarios
   catalogs/           HU-04: áreas y categorías
   equipment/          HU-04: equipos y periodicidad preventiva
-  tickets/            HU-05 a HU-09: registro, evidencias, consulta, permisos y seguimiento
+  panel/              HU-12: panel, preventivos y exportación CSV
+  tickets/            HU-05 a HU-11: registro, evidencias, consulta, permisos y seguimiento
                       (workflow.py: asignación, transiciones, comentarios y tiempos)
   common/             Errores de reglas compartidos
   main/               Página de inicio
@@ -120,7 +122,7 @@ docker/initdb/        Script que crea la base de pruebas
 |---|---|
 | `flask db upgrade` | Aplicar migraciones pendientes |
 | `flask db migrate -m "mensaje"` | Generar una migración después de cambiar un modelo |
-| `flask crear-admin` | Crear un administrador |
+| `flask crear-admin` | Crear un administrador (pide correo, nombre y contraseña segura) |
 | `docker compose up -d db` | Encender la base de datos |
 | `docker compose down` | Apagar los contenedores (los datos se conservan) |
 

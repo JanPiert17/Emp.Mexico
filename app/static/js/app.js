@@ -168,4 +168,90 @@
             });
         });
     });
+
+    // --- Sprint 4 -------------------------------------------------------------------
+
+    // Requisitos de la contraseña: se marcan en verde mientras se escribe.
+    // (El servidor vuelve a revisar todo; esto solo ayuda a la persona.)
+    var RULES = {
+        length: function (v) { return v.length >= 8 && v.length <= 128; },
+        upper: function (v) { return /[A-ZÁÉÍÓÚÑ]/.test(v); },
+        lower: function (v) { return /[a-záéíóúñ]/.test(v); },
+        digit: function (v) { return /\d/.test(v); },
+        symbol: function (v) { return /[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ\s]/.test(v); }
+    };
+    document.querySelectorAll("[data-rules-for]").forEach(function (list) {
+        var input = document.getElementById(list.getAttribute("data-rules-for"));
+        if (!input) return;
+        function check() {
+            list.querySelectorAll("[data-rule]").forEach(function (item) {
+                var rule = RULES[item.getAttribute("data-rule")];
+                item.classList.toggle("is-met", !!rule && rule(input.value));
+            });
+        }
+        input.addEventListener("input", check);
+        check();
+    });
+
+    // Mostrar u ocultar la contraseña
+    document.querySelectorAll("[data-reveal]").forEach(function (button) {
+        var input = document.getElementById(button.getAttribute("data-reveal"));
+        button.addEventListener("click", function () {
+            var show = input.type === "password";
+            input.type = show ? "text" : "password";
+            button.textContent = show ? "Ocultar" : "Mostrar";
+            button.setAttribute("aria-pressed", show ? "true" : "false");
+            button.setAttribute("aria-label", show ? "Ocultar contraseña" : "Mostrar contraseña");
+            input.focus();
+        });
+    });
+
+    // Aviso de mayúsculas activadas
+    document.querySelectorAll("[data-caps-for]").forEach(function (note) {
+        var input = document.getElementById(note.getAttribute("data-caps-for"));
+        function update(event) {
+            if (event.getModifierState) note.hidden = !event.getModifierState("CapsLock");
+        }
+        input.addEventListener("keydown", update);
+        input.addEventListener("keyup", update);
+        input.addEventListener("blur", function () { note.hidden = true; });
+    });
+
+    // Evita enviar dos veces un formulario largo (registro, inicio de sesión…)
+    document.querySelectorAll("form[data-busy-form]").forEach(function (form) {
+        form.addEventListener("submit", function () {
+            var submit = form.querySelector("[type=submit]");
+            if (submit) setTimeout(function () { submit.setAttribute("aria-busy", "true"); }, 0);
+        });
+    });
+
+    // Atajo: la tecla «/» lleva al buscador de folio
+    var folio = document.getElementById("folio-search");
+    if (folio) {
+        document.addEventListener("keydown", function (event) {
+            var tag = (event.target.tagName || "").toLowerCase();
+            if (event.key === "/" && !event.ctrlKey && !event.metaKey && tag !== "input" && tag !== "textarea" && tag !== "select") {
+                event.preventDefault();
+                folio.focus();
+            }
+        });
+    }
+
+    // Filtro del seguimiento: todo, solo cambios o solo comentarios
+    document.querySelectorAll("[data-track-filter]").forEach(function (group) {
+        var track = document.getElementById(group.getAttribute("data-track-filter"));
+        group.querySelectorAll("button").forEach(function (button) {
+            button.addEventListener("click", function () {
+                track.setAttribute("data-show", button.getAttribute("data-show"));
+                group.querySelectorAll("button").forEach(function (b) {
+                    b.setAttribute("aria-pressed", b === button ? "true" : "false");
+                });
+            });
+        });
+    });
+
+    // Imprimir el historial
+    document.querySelectorAll("[data-print]").forEach(function (button) {
+        button.addEventListener("click", function () { window.print(); });
+    });
 })();

@@ -10,18 +10,20 @@ from .ticket import (
     Ticket,
     TicketAttachment,
     TicketComment,
+    TicketCost,
     TicketEvent,
     TicketStatus,
     TicketType,
     WaitReason,
 )
-from .user import User
+from .user import LoginAttempt, User
 
 __all__ = [
     "Area",
     "CommentKind",
     "EventKind",
     "TicketComment",
+    "TicketCost",
     "WaitReason",
     "Equipment",
     "EquipmentCategory",
@@ -33,5 +35,6 @@ __all__ = [
     "TicketEvent",
     "TicketStatus",
     "TicketType",
+    "LoginAttempt",
     "User",
 ]

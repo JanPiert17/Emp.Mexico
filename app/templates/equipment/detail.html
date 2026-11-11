@@ -73,7 +73,13 @@
                 <dl class="facts" style="margin-top:-10px;margin-bottom:-10px">
                     <div><dt>Periodicidad</dt><dd>{{ equipment.preventive_label }}</dd></div>
                     <div><dt>A partir del</dt><dd class="num">{{ equipment.preventive_since | local_date }}</dd></div>
+                    {% if preventive %}
+                    <div><dt>Próximo</dt><dd class="num">{{ preventive.due.strftime("%d/%m/%Y") }} <span class="status-chip st-{{ preventive.state }}">{{ preventive_labels[preventive.state] }}</span></dd></div>
+                    {% endif %}
                 </dl>
+                {% if preventive and preventive.state in ("vencido", "proximo") %}
+                <a class="btn btn-sm btn-block" style="margin-top:14px" href="{{ url_for('tickets.create', equipo=equipment.id, tipo='preventivo') }}">{{ icon("plus", "icon-sm") }}Programar preventivo</a>
+                {% endif %}
                 {% else %}
                 <p class="muted" style="font-size:.875rem">Sin periodicidad configurada.{% if can_manage %} Puedes agregarla al editar el equipo.{% endif %}</p>
                 {% endif %}

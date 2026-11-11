@@ -4,10 +4,15 @@
 {% block content %}
 <a class="back-link" href="{{ url_for('tickets.list_tickets') }}">{{ icon("arrow-left", "icon-sm") }}Tickets</a>
 <div class="page-head">
-    <div><h1>Reportar falla o mantenimiento</h1><p>Al guardar recibirás un folio para darle seguimiento. Los campos marcados como opcionales se pueden dejar vacíos.</p></div>
+    <div><h1>{{ "Nueva atención: la falla volvió" if previous else "Reportar falla o mantenimiento" }}</h1><p>Al guardar recibirás un folio para darle seguimiento. Los campos marcados como opcionales se pueden dejar vacíos.</p></div>
 </div>
 
-<form class="panel form-card" method="post" enctype="multipart/form-data" novalidate>
+{% if previous %}
+<div class="callout callout-open form-card">{{ icon("rotate-ccw", "icon-sm") }}
+    <div><strong>Nueva atención de <a class="folio" href="{{ url_for('tickets.detail', folio=previous.folio) }}">{{ previous.folio }}</a>.</strong> El ticket anterior ({{ previous.status_label | lower }}) queda vinculado con este, con todo su historial.</div>
+</div>
+{% endif %}
+<form class="panel form-card" method="post" enctype="multipart/form-data" novalidate data-busy-form>
     {{ form.hidden_tag() }}
     <div class="form-section">
         <div class="form-section-head"><h2>Equipo</h2><p>Si no aparece en la lista, pide al administrador que lo registre.</p></div>

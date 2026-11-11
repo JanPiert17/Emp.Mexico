@@ -51,6 +51,7 @@
 {%- elif event.kind == "clasificacion" %}{{ icon("tags", "icon-sm") }}
 {%- elif event.kind == "condicion" %}{{ icon("gauge", "icon-sm") }}
 {%- elif event.kind == "duplicado_vinculado" %}{{ icon("git-merge", "icon-sm") }}
+{%- elif event.kind == "nueva_atencion" %}{{ icon("rotate-ccw", "icon-sm") }}
 {%- elif event.kind == "estado" and event.from_status == "resuelto" and event.to_status == "en_atencion" %}{{ icon("rotate-ccw", "icon-sm") }}
 {%- elif event.kind == "estado" %}{{ icon(by_status.get(event.to_status, "circle-dot"), "icon-sm") }}
 {%- else %}{{ icon("circle-dot", "icon-sm") }}{%- endif -%}
@@ -91,5 +92,15 @@
         </div>
         {% endif %}
     </article>
+</li>
+{% endmacro %}
+
+{% macro cost_item(cost) %}
+<li class="track-event" data-tone="neutral">
+    <span class="track-dot"><span class="money-sign" aria-hidden="true">$</span></span>
+    <div class="track-body">
+        <p><strong>{{ cost.author.full_name }}</strong> registró un costo de <strong class="num">{{ cost.amount | money }}</strong>: {{ cost.concept }}{% if cost.provider %} · {{ cost.provider }}{% endif %}</p>
+        <time class="num" datetime="{{ cost.created_at.isoformat() }}">{{ cost.created_at | local_datetime }}</time>
+    </div>
 </li>
 {% endmacro %}

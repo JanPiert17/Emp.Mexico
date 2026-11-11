@@ -62,6 +62,8 @@ class TicketForm(FlaskForm):
     )
     detected_at = DateTimeLocalField("Cuándo se detectó (opcional)", validators=[Optional()], format="%Y-%m-%dT%H:%M")
     evidence = MultipleFileField("Evidencias (opcional)")
+    # Folio del ticket cerrado del que esta es una nueva atención (HU-10)
+    previous_folio = HiddenField()
     submit = SubmitField("Registrar ticket")
 
     def set_equipment_choices(self, equipment_list):
@@ -80,6 +82,7 @@ class TicketForm(FlaskForm):
             "priority": self.priority.data,
             "detected_by": self.detected_by.data,
             "detected_at": self.detected_at.data,
+            "previous_folio": self.previous_folio.data or None,
         }
 
 
@@ -121,6 +124,7 @@ class StatusForm(FlaskForm):
         validate_choice=False,
     )
     duplicate_folio = StringField("Folio del ticket que continúa la atención", validators=[Optional()])
+    attempts = TextAreaField("Lo que se intentó", validators=[Optional(), Length(max=2000, message="Máximo 2000 caracteres.")])
     condition = SelectField(
         "Estado del equipo",
         choices=[SelectChoice(v, EquipmentCondition.LABELS[v]) for v in EquipmentCondition.ALL],
@@ -147,3 +151,10 @@ class CommentForm(FlaskForm):
     body = TextAreaField("Comentario", validators=[Optional()])
     evidence = MultipleFileField("Evidencias (opcional)")
     submit = SubmitField("Agregar comentario")
+
+
+class CostForm(FlaskForm):
+    concept = StringField("Concepto", validators=[Optional()])
+    amount = StringField("Monto (MXN)", validators=[Optional()])
+    provider = StringField("Proveedor", validators=[Optional(), Length(max=120)])
+    submit = SubmitField("Registrar costo")

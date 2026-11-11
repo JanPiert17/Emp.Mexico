@@ -23,7 +23,7 @@ from app.models import (
 from . import evidence, services
 from .access import get_visible_ticket_or_404, normalize_folio, visible_tickets_query
 from . import workflow
-from .forms import AssignForm, ClassifyForm, CommentForm, ConditionForm, StatusForm, TicketForm
+from .forms import AssignForm, ClassifyForm, CommentForm, ConditionForm, CostForm, StatusForm, TicketForm
 
 tickets_bp = Blueprint("tickets", __name__, url_prefix="/tickets")
 
@@ -104,16 +104,48 @@ def list_tickets():
     )
 
 
+@tickets_bp.get("/exportar.csv")
+@permission_required(Permission.CREATE_TICKETS)
+def export():
+    """Exporta en CSV los tickets del listado con los filtros y la vista actuales
+    (solo los que la persona puede consultar)."""
+    from app.panel.routes import csv_response
+
+    filters = _read_filters()
+    views = services.views_for(current_user)
+    if filters["vista"] not in views:
+        filters["vista"] = "todos" if filters["estado"] else "activos"
+    query = services.apply_filters(visible_tickets_query(current_user), filters)
+    query = services.apply_view(query, filters["vista"], current_user).order_by(Ticket.created_at.desc())
+    return csv_response(db.session.execute(query).unique().scalars().all(), "tickets")
+
+
 @tickets_bp.route("/nuevo", methods=["GET", "POST"])
 @permission_required(Permission.CREATE_TICKETS)
 def create():
     form = TicketForm()
-    form.set_equipment_choices(active_equipment())
+    # Nueva atención de un ticket cerrado (?anterior=MT-2026-00012): mismo equipo
+    previous = None
+    previous_folio = request.args.get("anterior") or form.previous_folio.data
+    if previous_folio:
+        previous = get_visible_ticket_or_404(current_user, previous_folio)
+        if not workflow.can_follow_up(current_user, previous):
+            abort(404)
+        form.set_equipment_choices([previous.equipment] if previous.equipment.is_active else [])
+    else:
+        form.set_equipment_choices(active_equipment())
     if request.method == "GET":
         form.detected_by.data = current_user.full_name
         preselected = request.args.get("equipo", type=int)
         if preselected:
             form.equipment_id.data = preselected
+        if request.args.get("tipo") in TicketType.ALL:
+            form.request_type.data = request.args["tipo"]
+        if previous is not None:
+            form.previous_folio.data = previous.folio
+            form.equipment_id.data = previous.equipment_id
+            form.title.data = f"Volvió a fallar: {previous.title}"[:120]
+            form.request_type.data = previous.request_type
 
     if form.validate_on_submit():
         try:
@@ -137,6 +169,7 @@ def create():
         allowed_label=evidence.ALLOWED_LABEL,
         allowed_ext=",".join(evidence.ALLOWED),
         EquipmentCondition=EquipmentCondition,
+        previous=previous,
     )
 
 
@@ -175,6 +208,7 @@ def _render_detail(ticket, *, status_code=200, open_dialog=None, **forms):
     )
     condition_form = forms.get("condition_form") or ConditionForm(formdata=None, condition=ticket.equipment_condition)
     comment_form = forms.get("comment_form") or CommentForm(formdata=None)
+    cost_form = forms.get("cost_form") or CostForm(formdata=None)
     status_form = forms.get("status_form")
     html = render_template(
         "tickets/detail.html",
@@ -185,6 +219,9 @@ def _render_detail(ticket, *, status_code=200, open_dialog=None, **forms):
         roles=workflow.roles_in_ticket(current_user, ticket),
         can_assign=workflow.can_assign(current_user, ticket),
         can_comment=workflow.can_comment(current_user, ticket),
+        can_add_cost=workflow.can_add_cost(current_user, ticket),
+        can_follow_up=workflow.can_follow_up(current_user, ticket),
+        cost_form=cost_form,
         assign_form=assign_form,
         classify_form=classify_form,
         condition_form=condition_form,
@@ -285,6 +322,7 @@ def change_status(folio):
             duplicate_folio=form.duplicate_folio.data,
             condition=form.condition.data,
             expected_status=form.expected_status.data,
+            attempts=form.attempts.data,
         )
     except RuleError as error:
         return _rejected(ticket, form, error, dialog, "status_form")
@@ -304,6 +342,22 @@ def change_condition(folio):
     except RuleError as error:
         return _rejected(ticket, form, error, "condicion", "condition_form")
     flash(f"Estado del equipo: {ticket.condition_label.lower()}.", "success")
+    return _back(ticket)
+
+
+@tickets_bp.post("/<folio>/costos")
+@permission_required(Permission.CREATE_TICKETS)
+def add_cost(folio):
+    ticket = get_visible_ticket_or_404(current_user, folio)
+    form = CostForm()
+    if not form.validate_on_submit():
+        return _render_detail(ticket, status_code=422, open_dialog="costo", cost_form=form)
+    try:
+        cost = workflow.add_cost(current_user, ticket, concept=form.concept.data, amount=form.amount.data,
+                                 provider=form.provider.data)
+    except RuleError as error:
+        return _rejected(ticket, form, error, "costo", "cost_form")
+    flash(f"Costo registrado: ${cost.amount:,.2f} MXN.", "success")
     return _back(ticket)
 
 

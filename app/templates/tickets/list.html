@@ -78,7 +78,9 @@
         </div>
     </form>
 
-    {% if page.total %}<p class="result-meta num">{{ page.total }} {{ "ticket" if page.total == 1 else "tickets" }}</p>{% endif %}
+    {% set export_args = {} %}{% for key, value in filters.items() if value %}{% set _ = export_args.update({key: value}) %}{% endfor %}
+    {% if page.total %}<p class="result-meta num"><span>{{ page.total }} {{ "ticket" if page.total == 1 else "tickets" }}</span>
+        <a class="btn btn-sm btn-quiet" href="{{ url_for('tickets.export', **export_args) }}">{{ icon("download", "icon-sm") }}Exportar CSV</a></p>{% endif %}
     <div class="table-wrap">
         <table>
             <thead><tr><th scope="col">Folio</th><th scope="col">Situación</th><th scope="col">Área</th><th scope="col">Prioridad</th><th scope="col">Estado</th><th scope="col">Responsable</th><th scope="col">Registrado</th></tr></thead>

@@ -36,6 +36,21 @@ def create_ticket(*, actor, data, files, when=None):
     Todo se valida antes de guardar. Si algo falla, no queda nada a medias:
     ni el ticket en la base ni archivos en el disco.
     """
+    previous = None
+    if data.get("previous_folio"):
+        # Nueva atención de una falla que reapareció (HU-10, criterio 5)
+        from .access import can_view_ticket, normalize_folio
+
+        previous = db.session.execute(
+            db.select(Ticket).where(Ticket.folio == normalize_folio(data["previous_folio"]))
+        ).scalar_one_or_none()
+        if previous is None or not can_view_ticket(actor, previous):
+            raise RuleError("No encontramos el ticket anterior.")
+        if previous.status not in (TicketStatus.CLOSED, TicketStatus.CLOSED_UNRESOLVED):
+            raise RuleError("Solo se abre una nueva atención de un ticket cerrado.")
+        if (data.get("equipment_id") or 0) != previous.equipment_id:
+            raise RuleError("La nueva atención debe ser del mismo equipo que el ticket anterior.", "equipment_id")
+
     equipment = db.session.get(Equipment, data.get("equipment_id") or 0)
     if equipment is None or not equipment.is_active:
         raise RuleError("Selecciona un equipo activo.", "equipment_id")
@@ -71,6 +86,8 @@ def create_ticket(*, actor, data, files, when=None):
     )
     if when is not None:
         ticket.created_at = when
+    if previous is not None:
+        ticket.previous_ticket_id = previous.id
     db.session.add(ticket)
 
     stored, paths = evidence.store(checked)
@@ -88,9 +105,22 @@ def create_ticket(*, actor, data, files, when=None):
                 to_condition=ticket.equipment_condition,
                 **({"created_at": when} if when else {}),
                 message=f"Registró el ticket con prioridad {Priority.LABELS[ticket.priority].lower()}"
-                + (f" y {len(stored)} {'evidencia' if len(stored) == 1 else 'evidencias'}." if stored else "."),
+                + (f" y {len(stored)} {'evidencia' if len(stored) == 1 else 'evidencias'}" if stored else "")
+                + (f", como nueva atención de {previous.folio}." if previous else "."),
             )
         )
+        if previous is not None:
+            # El ticket anterior queda cerrado, pero su historial registra la continuación
+            db.session.add(
+                TicketEvent(
+                    ticket_id=previous.id,
+                    actor_id=actor.id,
+                    kind=EventKind.FOLLOW_UP,
+                    to_value=ticket.folio,
+                    message=f"La falla reapareció: se abrió la nueva atención {ticket.folio}",
+                    **({"created_at": when} if when else {}),
+                )
+            )
         db.session.commit()
     except Exception:
         db.session.rollback()

@@ -7,6 +7,7 @@ from app.catalogs.services import active_items
 from app.common.errors import RuleError, show_rule_error
 from app.extensions import db
 from app.models import Area, Equipment, EquipmentCategory, Ticket
+from app.panel.services import PREVENTIVE_LABELS, preventive_status
 from app.tickets.access import visible_tickets_query
 from app.users.forms import ConfirmForm
 
@@ -74,6 +75,8 @@ def detail(equipment_id):
         tickets=tickets,
         can_manage=current_user.can(Permission.MANAGE_CATALOGS),
         action_form=ConfirmForm(),
+        preventive=preventive_status(equipment) if equipment.is_active else None,
+        preventive_labels=PREVENTIVE_LABELS,
     )
 
 

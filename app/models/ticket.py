@@ -1,5 +1,7 @@
 """Tickets de mantenimiento (HU-05 a HU-09)."""
 
+from decimal import Decimal
+
 from sqlalchemy import DDL, event
 
 from app.extensions import db
@@ -182,6 +184,12 @@ class Ticket(db.Model):
     closure_note = db.Column(db.Text)
     closed_at = db.Column(db.DateTime(timezone=True))
 
+    # --- Cierre y continuidad (Sprint 4) ---
+    # En un cierre sin solución: qué se intentó antes de rendirse (HU-10, criterio 3)
+    attempts_note = db.Column(db.Text)
+    # Si la falla reapareció: ticket anterior del que este es una nueva atención (HU-10, criterio 5)
+    previous_ticket_id = db.Column(db.Integer, db.ForeignKey("tickets.id"), index=True)
+
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now(), index=True)
     updated_at = db.Column(
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now(), onupdate=db.func.now()
@@ -199,6 +207,13 @@ class Ticket(db.Model):
         "TicketComment", back_populates="ticket", order_by="TicketComment.id", lazy="selectin"
     )
     duplicate_of = db.relationship("Ticket", remote_side=[id], foreign_keys=[duplicate_of_id], backref="duplicates")
+    previous_ticket = db.relationship("Ticket", remote_side=[id], foreign_keys=[previous_ticket_id],
+                                      backref="follow_ups")
+    costs = db.relationship("TicketCost", back_populates="ticket", order_by="TicketCost.id", lazy="selectin")
+
+    @property
+    def total_cost(self):
+        return sum((cost.amount for cost in self.costs), Decimal("0"))
 
     @property
     def is_final(self):
@@ -281,6 +296,7 @@ class EventKind:
     STATUS = "estado"
     CONDITION = "condicion"
     DUPLICATE_LINKED = "duplicado_vinculado"
+    FOLLOW_UP = "nueva_atencion"   # en el ticket anterior: se abrió otra atención
 
 
 class TicketEvent(db.Model):
@@ -346,6 +362,27 @@ class TicketComment(db.Model):
         return CommentKind.LABELS[self.kind]
 
 
+class TicketCost(db.Model):
+    """Costo de la atención: refacciones, servicio externo, materiales… (HU-10).
+    Como el resto del historial, no se edita ni se borra."""
+
+    __tablename__ = "ticket_costs"
+    __table_args__ = (
+        db.CheckConstraint("amount > 0 AND amount <= 10000000", name="amount_valid"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(db.Integer, db.ForeignKey("tickets.id"), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    concept = db.Column(db.String(160), nullable=False)
+    amount = db.Column(db.Numeric(12, 2), nullable=False)  # pesos mexicanos (MXN)
+    provider = db.Column(db.String(120))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, server_default=db.func.now())
+
+    ticket = db.relationship("Ticket", back_populates="costs")
+    author = db.relationship("User", lazy="joined")
+
+
 # --- Historial inalterable --------------------------------------------------------
 # Un disparador de PostgreSQL rechaza cualquier modificación o borrado de
 # eventos, comentarios y evidencias. La misma instrucción está en la migración;
@@ -359,7 +396,7 @@ IMMUTABLE_FUNCTION = DDL(
     $$ LANGUAGE plpgsql
     """
 )
-IMMUTABLE_TABLES = ("ticket_events", "ticket_comments", "ticket_attachments")
+IMMUTABLE_TABLES = ("ticket_events", "ticket_comments", "ticket_attachments", "ticket_costs")
 
 
 def _trigger_ddl(table):
@@ -370,5 +407,5 @@ def _trigger_ddl(table):
 
 
 event.listen(db.Model.metadata, "before_create", IMMUTABLE_FUNCTION.execute_if(dialect="postgresql"))
-for _model in (TicketEvent, TicketComment, TicketAttachment):
+for _model in (TicketEvent, TicketComment, TicketAttachment, TicketCost):
     event.listen(_model.__table__, "after_create", _trigger_ddl(_model.__tablename__).execute_if(dialect="postgresql"))

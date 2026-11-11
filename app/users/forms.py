@@ -1,26 +1,35 @@
-import re
-
 from flask_wtf import FlaskForm
-from wtforms import PasswordField, SelectField, StringField, SubmitField
+from wtforms import EmailField, PasswordField, SelectField, StringField, SubmitField
 from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired, EqualTo, Length, Optional, Regexp, ValidationError
 
+from app.auth.credentials import email_problem, password_problems
 from app.auth.permissions import Role
 
 USERNAME_HELP = "Entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo."
 
 
-def strong_password(_form, field):
-    value = field.data or ""
-    if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
-        raise ValidationError("La contraseña debe incluir al menos una letra y un número.")
+def strong_password(form, field):
+    """Revisa la política de contraseñas (credentials.py). Si el formulario
+    tiene correo, usuario o nombre, la contraseña no puede contenerlos."""
+    user = getattr(form, "user", None)
+    problems = password_problems(
+        field.data,
+        email=form.email.data if hasattr(form, "email") else getattr(user, "email", None),
+        username=form.username.data if hasattr(form, "username") else getattr(user, "username", None),
+        full_name=form.full_name.data if hasattr(form, "full_name") else getattr(user, "full_name", None),
+    )
+    if problems:
+        raise ValidationError(problems[0])
 
 
-PASSWORD_VALIDATORS = [
-    DataRequired("La contraseña es obligatoria."),
-    Length(min=8, max=128, message="La contraseña debe tener entre 8 y 128 caracteres."),
-    strong_password,
-]
+def valid_email(_form, field):
+    problem = email_problem(field.data)
+    if problem:
+        raise ValidationError(problem)
+
+
+PASSWORD_VALIDATORS = [DataRequired("La contraseña es obligatoria."), strong_password]
 
 
 class UserForm(FlaskForm):
@@ -31,7 +40,7 @@ class UserForm(FlaskForm):
             Length(min=3, max=50, message=USERNAME_HELP),
             Regexp(r"^\s*[A-Za-z0-9._-]+\s*$", message=USERNAME_HELP),
         ],
-        description="Se guarda en minúsculas. Es el dato con el que la persona inicia sesión.",
+        description="Identificador corto que se muestra en el sistema. Se guarda en minúsculas.",
     )
     full_name = StringField(
         "Nombre completo",
@@ -40,13 +49,11 @@ class UserForm(FlaskForm):
             Length(min=3, max=120, message="El nombre debe tener entre 3 y 120 caracteres."),
         ],
     )
-    email = StringField(
-        "Correo (opcional)",
-        validators=[
-            Optional(),
-            Length(max=254, message="El correo no puede superar 254 caracteres."),
-            Regexp(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", message="Escribe un correo válido."),
-        ],
+    email = EmailField(
+        "Correo electrónico",
+        validators=[DataRequired("El correo es obligatorio."), valid_email],
+        description="Con este correo la persona inicia sesión.",
+        render_kw={"autocomplete": "off", "spellcheck": "false", "autocapitalize": "none"},
     )
     area = StringField(
         "Área (opcional)",
@@ -61,7 +68,8 @@ class UserForm(FlaskForm):
 
 
 class UserCreateForm(UserForm):
-    password = PasswordField("Contraseña inicial", validators=PASSWORD_VALIDATORS)
+    password = PasswordField("Contraseña inicial", validators=PASSWORD_VALIDATORS,
+                             render_kw={"autocomplete": "new-password", "data-password-rules": ""})
     confirm = PasswordField(
         "Confirmar contraseña",
         validators=[DataRequired("Confirma la contraseña."), EqualTo("password", "Las contraseñas no coinciden.")],
@@ -69,12 +77,17 @@ class UserCreateForm(UserForm):
 
 
 class PasswordResetForm(FlaskForm):
-    password = PasswordField("Nueva contraseña", validators=PASSWORD_VALIDATORS)
+    password = PasswordField("Nueva contraseña", validators=PASSWORD_VALIDATORS,
+                             render_kw={"autocomplete": "new-password", "data-password-rules": ""})
     confirm = PasswordField(
         "Confirmar contraseña",
         validators=[DataRequired("Confirma la contraseña."), EqualTo("password", "Las contraseñas no coinciden.")],
     )
     submit = SubmitField("Cambiar contraseña")
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
 
 
 class ConfirmForm(FlaskForm):

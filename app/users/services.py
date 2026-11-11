@@ -7,6 +7,7 @@ interfaz.
 
 from sqlalchemy.exc import IntegrityError
 
+from app.auth.credentials import email_problem, normalize_email, password_problems
 from app.auth.permissions import Role
 from app.auth.services import normalize_username
 from app.extensions import db
@@ -28,8 +29,17 @@ def _clean(value):
 
 
 def _normalize_email(email):
-    email = _clean(email)
-    return email.lower() if email else None
+    """El correo es obligatorio y se valida igual que en el formulario."""
+    problem = email_problem(email)
+    if problem:
+        raise UserRuleError(problem, "email")
+    return normalize_email(email)
+
+
+def _check_password(password, *, email, username, full_name):
+    problems = password_problems(password, email=email, username=username, full_name=full_name)
+    if problems:
+        raise UserRuleError(problems[0], "password")
 
 
 def _check_unique(username, email, exclude_id=None):
@@ -40,7 +50,7 @@ def _check_unique(username, email, exclude_id=None):
         raise UserRuleError("Ya existe un usuario con ese identificador.", "username")
 
     if email:
-        query = db.select(User.id).where(User.email == email)
+        query = db.select(User.id).where(db.func.lower(User.email) == email)
         if exclude_id:
             query = query.where(User.id != exclude_id)
         if db.session.execute(query).first():
@@ -79,6 +89,7 @@ def create_user(*, username, full_name, email, area, role, password):
     if role not in Role.ALL:
         raise UserRuleError("El rol no es válido.", "role")
     _check_unique(username, email)
+    _check_password(password, email=email, username=username, full_name=full_name)
 
     user = User(
         username=username,
@@ -128,6 +139,7 @@ def set_active(user, active, *, actor):
 
 
 def reset_password(user, password):
+    _check_password(password, email=user.email, username=user.username, full_name=user.full_name)
     user.set_password(password)
     user.invalidate_sessions()
     _commit()

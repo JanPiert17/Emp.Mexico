@@ -6,8 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Inicio{% endblock %} · Mantenimiento</title>
     <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+    <meta name="theme-color" content="#2b4f94">
+    <link rel="icon" href="{{ static_url('img/favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ static_url('css/styles.css') }}">
+    <script src="{{ static_url('js/app.js') }}" defer></script>
 </head>
 <body>
 {% include "_icons.svg" %}
@@ -24,6 +26,12 @@
             <a class="nav-link" href="{{ url_for('tickets.list_tickets') }}" {% if ep.startswith('tickets.') %}aria-current="page"{% endif %}>{{ icon("ticket") }}Tickets</a>
             <a class="nav-link" href="{{ url_for('equipment.list_equipment') }}" {% if ep.startswith('equipment.') %}aria-current="page"{% endif %}>{{ icon("server") }}Equipos</a>
         </nav>
+        {% if current_user.can(Permission.VIEW_PANEL) %}
+        <nav class="nav-group" aria-label="Gestión">
+            <span class="nav-title">Gestión</span>
+            <a class="nav-link" href="{{ url_for('panel.index') }}" {% if ep.startswith('panel.') %}aria-current="page"{% endif %}>{{ icon("activity") }}Panel</a>
+        </nav>
+        {% endif %}
         {% if current_user.can(Permission.MANAGE_CATALOGS) or current_user.can(Permission.MANAGE_USERS) %}
         <nav class="nav-group" aria-label="Administración">
             <span class="nav-title">Administración</span>
@@ -43,7 +51,8 @@
             <form class="folio-search" action="{{ url_for('tickets.search') }}" method="get" role="search">
                 {{ icon("search", "icon-sm") }}
                 <label class="sr-only" for="folio-search">Buscar ticket por folio</label>
-                <input class="input" id="folio-search" name="folio" placeholder="Ir a un folio, ej. MT-2026-00012" autocomplete="off">
+                <input class="input" id="folio-search" name="folio" placeholder="Ir a un folio, ej. MT-2026-00012" autocomplete="off" aria-keyshortcuts="/">
+                <kbd class="kbd-hint" aria-hidden="true">/</kbd>
             </form>
             <div class="topbar-actions">
                 <a class="btn btn-primary" href="{{ url_for('tickets.create') }}" aria-label="Reportar falla">{{ icon("plus", "icon-sm") }}<span class="label">Reportar falla</span></a>
@@ -54,7 +63,8 @@
                         {{ icon("chevron-down", "icon-sm") }}
                     </button>
                     <div class="dropdown" data-menu-panel role="menu">
-                        <div class="dropdown-head"><strong>{{ current_user.full_name }}</strong>{{ current_user.username }} · {{ current_user.role_label }}</div>
+                        <div class="dropdown-head"><strong>{{ current_user.full_name }}</strong>{{ current_user.email }}</div>
+                        <a class="dropdown-item" href="{{ url_for('auth.account') }}" role="menuitem">{{ icon("user", "icon-sm") }}Mi cuenta</a>
                         <form method="post" action="{{ url_for('auth.logout') }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button class="dropdown-item" type="submit" role="menuitem">{{ icon("log-out", "icon-sm") }}Cerrar sesión</button>

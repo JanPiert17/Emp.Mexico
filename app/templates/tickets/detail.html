@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, status_pill, priority %}
-{% from "tickets/_detail_macros.html" import dialog, radio_cards, textarea, field_errors, event_item, comment_item with context %}
+{% from "tickets/_detail_macros.html" import dialog, radio_cards, textarea, field_errors, event_item, comment_item, cost_item with context %}
 {% block title %}{{ ticket.folio }} · {{ ticket.title }}{% endblock %}
 {% block content %}
 {% set is_admin = "administrador" in roles %}
@@ -19,8 +19,11 @@
             <span>{{ ticket.type_label }}</span>
         </div>
     </div>
-    {% if transitions or can_assign or (is_admin and not ticket.is_final) %}
+    {% if transitions or can_assign or can_follow_up or (is_admin and not ticket.is_final) %}
     <div class="ticket-actions" role="group" aria-label="Acciones del ticket">
+        {% if can_follow_up %}
+        <a class="btn btn-primary" href="{{ url_for('tickets.create', anterior=ticket.folio) }}">{{ icon("rotate-ccw", "icon-sm") }}Volvió a fallar</a>
+        {% endif %}
         {# Orden: acción principal, acciones de administración y al final las que cierran el ticket #}
         {% for group in ("primary", "", "danger") %}
             {% if group == "danger" %}
@@ -65,13 +68,25 @@
 <div class="callout callout-closed">{{ icon("copy", "icon-sm") }}
     <div><strong>Duplicado.</strong> La atención continúa en <a class="folio" href="{{ url_for('tickets.detail', folio=ticket.duplicate_of.folio) }}">{{ ticket.duplicate_of.folio }}</a>. <span class="prose">{{ ticket.closure_note }}</span></div>
 </div>
-{% elif ticket.status in ("cancelado", "cerrado_sin_solucion") %}
-<div class="callout callout-closed">{{ icon("ban" if ticket.status == "cancelado" else "circle-x", "icon-sm") }}
-    <div><strong>{{ "Cancelado." if ticket.status == "cancelado" else "Cerrado sin solución." }}</strong> <span class="prose">{{ ticket.closure_note }}</span></div>
+{% elif ticket.status == "cancelado" %}
+<div class="callout callout-closed">{{ icon("ban", "icon-sm") }}
+    <div><strong>Cancelado.</strong> <span class="prose">{{ ticket.closure_note }}</span></div>
+</div>
+{% elif ticket.status == "cerrado_sin_solucion" %}
+<div class="callout callout-closed">{{ icon("circle-x", "icon-sm") }}
+    <div><strong>Cerrado sin solución.</strong> <span class="prose">{{ ticket.closure_note }}</span>
+        {% if ticket.attempts_note %}<span class="callout-hint"><strong>Lo que se intentó:</strong> <span class="prose">{{ ticket.attempts_note }}</span></span>{% endif %}
+        {% if can_follow_up %}<span class="callout-hint">Si se consigue el presupuesto o la falla cambia, usa «Volvió a fallar» para abrir una nueva atención con este historial.</span>{% endif %}</div>
 </div>
 {% elif ticket.status == "cerrado" %}
 <div class="callout callout-done">{{ icon("circle-check", "icon-sm") }}
     <div><strong>Cerrado.</strong> {% if ticket.closure_note %}<span class="prose">{{ ticket.closure_note }}</span>{% endif %}</div>
+</div>
+{% endif %}
+
+{% if ticket.previous_ticket %}
+<div class="callout callout-open">{{ icon("rotate-ccw", "icon-sm") }}
+    <div><strong>Nueva atención.</strong> La falla ya se había atendido en <a class="folio" href="{{ url_for('tickets.detail', folio=ticket.previous_ticket.folio) }}">{{ ticket.previous_ticket.folio }}</a> ({{ ticket.previous_ticket.status_label | lower }}). Revisa ese historial antes de empezar.</div>
 </div>
 {% endif %}
 
@@ -100,12 +115,22 @@
         {# --- Seguimiento cronológico (HU-09) --------------------------------- #}
         <section class="panel" id="seguimiento">
             <div class="panel-head">
-                <h2>Seguimiento</h2>
-                <span class="muted num" style="font-size:.8125rem">{{ ticket.comments | length }} {{ "comentario" if ticket.comments | length == 1 else "comentarios" }} · {{ ticket.events | length }} {{ "cambio" if ticket.events | length == 1 else "cambios" }}</span>
+                <div>
+                    <h2>Historial</h2>
+                    <p class="panel-sub num">{{ ticket.events | length }} {{ "cambio" if ticket.events | length == 1 else "cambios" }} · {{ ticket.comments | length }} {{ "comentario" if ticket.comments | length == 1 else "comentarios" }}{% if ticket.costs %} · {{ ticket.costs | length }} {{ "costo" if ticket.costs | length == 1 else "costos" }}{% endif %} · no se puede editar ni borrar</p>
+                </div>
+                <div class="page-actions">
+                    <div class="track-filter" role="group" aria-label="Mostrar en el historial" data-track-filter="historial">
+                        <button type="button" data-show="todo" aria-pressed="true">Todo</button>
+                        <button type="button" data-show="cambios" aria-pressed="false">Cambios</button>
+                        <button type="button" data-show="comentarios" aria-pressed="false">Comentarios</button>
+                    </div>
+                    <button class="btn btn-sm btn-quiet" type="button" data-print>Imprimir</button>
+                </div>
             </div>
-            <ol class="track">
+            <ol class="track" id="historial" data-show="todo">
                 {% for kind, item in timeline %}
-                    {% if kind == "event" %}{{ event_item(item) }}{% else %}{{ comment_item(item, ticket) }}{% endif %}
+                    {% if kind == "event" %}{{ event_item(item) }}{% elif kind == "cost" %}{{ cost_item(item) }}{% else %}{{ comment_item(item, ticket) }}{% endif %}
                 {% endfor %}
             </ol>
 
@@ -187,6 +212,25 @@
             </div>
         </section>
 
+        {# --- Costos (HU-10) ----------------------------------------------------- #}
+        {% if ticket.costs or can_add_cost %}
+        <section class="panel">
+            <div class="panel-head"><h2>Costos</h2>
+                {% if can_add_cost %}<button class="btn btn-sm btn-quiet" type="button" data-dialog-open="costo">Registrar</button>{% endif %}
+            </div>
+            <div class="panel-body">
+                {% if ticket.costs %}
+                <ul class="cost-list">
+                    {% for cost in ticket.costs %}<li><span>{{ cost.concept }}{% if cost.provider %}<small>{{ cost.provider }}</small>{% endif %}</span><strong class="num">{{ cost.amount | money }}</strong></li>{% endfor %}
+                </ul>
+                <div class="cost-total"><span>Total</span><strong class="num">{{ ticket.total_cost | money }}</strong></div>
+                {% else %}
+                <p class="muted" style="font-size:.875rem">Sin costos registrados. Registra refacciones, servicios externos o materiales.</p>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+
         {# --- Equipo --------------------------------------------------------- #}
         <section class="panel">
             <div class="panel-head"><h2>Equipo</h2>
@@ -208,6 +252,8 @@
                 <div><dt>Registrado</dt><dd class="num">{{ ticket.created_at | local_datetime }}</dd></div>
                 {% if ticket.closed_at %}<div><dt>Cerrado</dt><dd class="num">{{ ticket.closed_at | local_datetime }}</dd></div>{% endif %}
                 {% if ticket.duplicate_of %}<div><dt>Duplicado de</dt><dd><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.duplicate_of.folio) }}">{{ ticket.duplicate_of.folio }}</a></dd></div>{% endif %}
+                {% if ticket.previous_ticket %}<div><dt>Atención anterior</dt><dd><a class="folio" href="{{ url_for('tickets.detail', folio=ticket.previous_ticket.folio) }}">{{ ticket.previous_ticket.folio }}</a></dd></div>{% endif %}
+                {% if ticket.follow_ups %}<div><dt>Nuevas atenciones</dt><dd>{% for f in ticket.follow_ups %}<a class="folio" href="{{ url_for('tickets.detail', folio=f.folio) }}">{{ f.folio }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>{% endif %}
                 {% if ticket.duplicates %}<div><dt>Duplicados</dt><dd>{% for d in ticket.duplicates %}<a class="folio" href="{{ url_for('tickets.detail', folio=d.folio) }}">{{ d.folio }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>{% endif %}
             </dl>
         </section>
@@ -272,6 +318,36 @@
 {% endcall %}
 {% endif %}
 
+{% if can_add_cost %}
+{% call dialog("costo", "Registrar costo", "Refacciones, servicio externo, materiales… Queda en el historial y no se puede borrar.", open_dialog == "costo") %}
+<form method="post" action="{{ url_for('tickets.add_cost', folio=ticket.folio) }}" novalidate>
+    {{ cost_form.csrf_token }}
+    <div class="dialog-body">
+        <div class="field{% if cost_form.concept.errors %} field-error{% endif %}">
+            <label class="field-label" for="{{ cost_form.concept.id }}">Concepto</label>
+            {{ cost_form.concept(class="input", placeholder="Ejemplo: 2 baterías 12 V 9 Ah", maxlength=160) }}
+            {{ field_errors(cost_form.concept) }}
+        </div>
+        <div class="form-fields" style="gap:16px">
+            <div class="field{% if cost_form.amount.errors %} field-error{% endif %}">
+                <label class="field-label" for="{{ cost_form.amount.id }}">Monto (MXN)</label>
+                <div class="input-icon input-money"><span aria-hidden="true">$</span>{{ cost_form.amount(class="input num", inputmode="decimal", placeholder="0.00") }}</div>
+                {{ field_errors(cost_form.amount) }}
+            </div>
+            <div class="field">
+                <label class="field-label" for="{{ cost_form.provider.id }}">Proveedor <span class="optional">(opcional)</span></label>
+                {{ cost_form.provider(class="input", placeholder="Ejemplo: Electrónica del Bajío") }}
+            </div>
+        </div>
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>
+        <button class="btn btn-primary" type="submit">Registrar costo</button>
+    </div>
+</form>
+{% endcall %}
+{% endif %}
+
 {% set descriptions = {
     "en_espera": "El tiempo en espera se cuenta aparte del tiempo de atención.",
     "resuelto": "El solicitante podrá confirmar el cierre o reabrir el ticket.",
@@ -303,6 +379,7 @@
             "en_atencion": "Qué sigue fallando.",
         } %}
         {{ textarea(f.reason, t.reason_label, placeholder=placeholders.get(t.to, ""), required=True) }}
+        {% if t.needs_attempts %}{{ textarea(f.attempts, "Lo que se intentó", placeholder="Ejemplo: se cambió la tarjeta de video y se reacomodó la RAM, sin resultado.", required=True, rows=3) }}{% endif %}
         {% if t.to in ("en_espera", "resuelto", "cerrado_sin_solucion", "en_atencion") %}
         <div class="field">
             <label class="field-label" for="{{ f.condition.id }}-{{ t.to }}">{{ f.condition.label.text }}</label>
@@ -310,7 +387,7 @@
             <p class="field-help">Si cambió, actualízalo aquí para que el tiempo fuera de servicio sea correcto.</p>
         </div>
         {% endif %}
-        {% if not f.reason.errors and f.errors %}{% for name, errors in f.errors.items() if name not in ("reason", "wait_reason", "duplicate_folio") %}{% for e in errors %}<p class="field-message">{{ icon("circle-alert", "icon-sm") }}{{ e }}</p>{% endfor %}{% endfor %}{% endif %}
+        {% if not f.reason.errors and f.errors %}{% for name, errors in f.errors.items() if name not in ("reason", "wait_reason", "duplicate_folio", "attempts") %}{% for e in errors %}<p class="field-message">{{ icon("circle-alert", "icon-sm") }}{{ e }}</p>{% endfor %}{% endfor %}{% endif %}
     </div>
     <div class="dialog-foot">
         <button class="btn btn-quiet" type="button" data-dialog-close>Cancelar</button>

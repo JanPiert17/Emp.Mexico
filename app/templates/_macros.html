@@ -54,3 +54,10 @@
 </nav>
 {% endif %}
 {% endmacro %}
+
+{# Lista de reglas de la contraseña; app.js marca en verde las que se cumplen #}
+{% macro password_rules(rules, target) %}
+<ul class="pw-rules" data-rules-for="{{ target }}" aria-label="Requisitos de la contraseña">
+    {% for key, text in rules %}<li data-rule="{{ key }}">{{ icon("check", "icon-xs") }}{{ text }}</li>{% endfor %}
+</ul>
+{% endmacro %}

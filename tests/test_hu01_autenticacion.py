@@ -1,6 +1,6 @@
 """HU-01 Autenticación."""
 
-from conftest import PASSWORD, login, logout, reload
+from conftest import PASSWORD, email_of, login, logout, reload
 
 from app.auth.routes import INACTIVE_ACCOUNT, INVALID_CREDENTIALS
 
@@ -13,8 +13,8 @@ def test_usuario_activo_inicia_sesion(client, requester):
     assert client.get("/").status_code == 200
 
 
-def test_usuario_no_distingue_mayusculas_ni_espacios(client, requester):
-    response = login(client, "  SoliCitante ")
+def test_correo_no_distingue_mayusculas_ni_espacios(client, requester):
+    response = login(client, "  SoliCitante@Prueba.EXAMPLE ")
     assert response.status_code == 302
 
 
@@ -87,12 +87,12 @@ def test_paginas_protegidas_redirigen_al_login(client):
 def test_redireccion_posterior_solo_a_rutas_internas(client, requester):
     response = client.post(
         "/login?next=https://sitio-malicioso.com",
-        data={"username": "solicitante", "password": PASSWORD},
+        data={"email": email_of("solicitante"), "password": PASSWORD},
     )
     assert response.headers["Location"] == "/"
 
     client.post("/logout")
-    response = client.post("/login?next=/", data={"username": "solicitante", "password": PASSWORD})
+    response = client.post("/login?next=/", data={"email": email_of("solicitante"), "password": PASSWORD})
     assert response.headers["Location"] == "/"
 
 

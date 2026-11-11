@@ -1,10 +1,11 @@
 """Sistema de tickets de mantenimiento: fábrica de la aplicación."""
 
 import logging
+import os
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from flask import Flask, render_template, session
+from flask import Flask, render_template, session, url_for
 from flask_login import current_user
 
 from config import Config
@@ -27,10 +28,11 @@ def create_app(config_object=Config):
     from .catalogs.routes import catalogs_bp
     from .equipment.routes import equipment_bp
     from .main.routes import main_bp
+    from .panel.routes import panel_bp
     from .tickets.routes import tickets_bp
     from .users.routes import users_bp
 
-    for blueprint in (auth_bp, main_bp, users_bp, catalogs_bp, equipment_bp, tickets_bp):
+    for blueprint in (auth_bp, main_bp, users_bp, catalogs_bp, equipment_bp, tickets_bp, panel_bp):
         app.register_blueprint(blueprint)
 
     from .cli import register_cli
@@ -97,6 +99,11 @@ def _register_template_helpers(app, permission_cls, role_cls):
         from app.tickets.workflow import format_duration
         return format_duration(seconds)
 
+    @app.template_filter("money")
+    def money(value):
+        """1500 → $1,500.00 (pesos mexicanos)."""
+        return f"${float(value or 0):,.2f}"
+
     @app.template_filter("initials")
     def initials(name):
         parts = [p for p in (name or "").split() if p]
@@ -110,6 +117,14 @@ def _register_template_helpers(app, permission_cls, role_cls):
         """Fecha y hora actual de México, para mostrarla en la barra lateral."""
         return datetime.now(local_tz).strftime("%d/%m/%Y %H:%M")
 
+    def static_url(filename):
+        """URL de un archivo estático con su fecha de modificación (?v=...).
+        Cuando el archivo cambia, el navegador descarga la versión nueva en
+        lugar de usar la que tenía guardada (ya no hace falta Ctrl + F5)."""
+        path = os.path.join(app.static_folder, filename)
+        version = int(os.path.getmtime(path)) if os.path.exists(path) else 0
+        return url_for("static", filename=filename, v=version)
+
     @app.context_processor
     def inject_globals():
-        return {"Permission": permission_cls, "Role": role_cls, "now_local": now_local}
+        return {"Permission": permission_cls, "Role": role_cls, "now_local": now_local, "static_url": static_url}

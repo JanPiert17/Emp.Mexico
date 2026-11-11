@@ -13,8 +13,8 @@ def new_user_data(**changes):
         "email": "nuevo@ejemplo.com",
         "area": "Diseño",
         "role": Role.REQUESTER,
-        "password": "Nuevo2026!",
-        "confirm": "Nuevo2026!",
+        "password": "Segura#2026",
+        "confirm": "Segura#2026",
     }
     data.update(changes)
     return data
@@ -30,15 +30,16 @@ def test_administrador_registra_usuario(client, admin):
     assert user is not None
     assert user.role == Role.REQUESTER
     assert user.is_active is True
-    assert user.password_hash != "Nuevo2026!"
-    assert user.check_password("Nuevo2026!")
+    assert user.password_hash != "Segura#2026"
+    assert user.password_hash.startswith("scrypt:")  # solo se guarda el hash
+    assert user.check_password("Segura#2026")
 
 
 def test_usuario_creado_puede_iniciar_sesion(client, admin):
     login(client, "admin")
     client.post("/usuarios/nuevo", data=new_user_data())
     client.post("/logout")
-    assert login(client, "nuevo.usuario", "Nuevo2026!").status_code == 302
+    assert login(client, "nuevo@ejemplo.com", "Segura#2026").status_code == 302
 
 
 def test_administrador_actualiza_usuario(client, admin, requester):

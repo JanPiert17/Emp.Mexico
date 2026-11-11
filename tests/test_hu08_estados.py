@@ -115,7 +115,7 @@ def test_formulario_desactualizado_se_rechaza(client, assigned):
 
 @pytest.mark.parametrize("to_status, extra", [
     ("en_espera", {"wait_reason": "refacciones"}),
-    ("cerrado_sin_solucion", {}),
+    ("cerrado_sin_solucion", {"attempts": "Se probaron varias soluciones."}),
     ("resuelto", {}),
 ])
 def test_motivo_obligatorio(client, assigned, to_status, extra):
@@ -139,10 +139,11 @@ def test_cierre_sin_solucion_conserva_el_motivo(client, assigned):
     run_as("responsable", "change_status", assigned, to_status="en_atencion")
     login(client, "responsable")
     reason = "No hay presupuesto para el técnico externo; queda fuera de uso."
-    change(client, assigned, "cerrado_sin_solucion", reason=reason)
+    change(client, assigned, "cerrado_sin_solucion", reason=reason,
+           attempts="Se cambió la tarjeta de video y se reacomodó la RAM.")
     info = ticket_info(assigned)
     assert info["status"] == "cerrado_sin_solucion" and info["closure_note"] == reason
-    assert info["events"][-1]["reason"] == reason
+    assert info["events"][-1]["reason"].startswith(reason)
     assert reason in client.get(f"/tickets/{assigned}").get_data(as_text=True)
 
 

@@ -14,7 +14,7 @@
     <form class="toolbar" method="get" role="search">
         <div class="field grow">
             <label class="field-label" for="q">Buscar</label>
-            <input class="input" type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Usuario, nombre o área">
+            <input class="input" type="search" id="q" name="q" value="{{ filters.q }}" placeholder="Nombre, correo, usuario o área">
         </div>
         <div class="field fixed">
             <label class="field-label" for="rol">Rol</label>
@@ -42,7 +42,7 @@
             <tbody>
             {% for user in users %}
             <tr class="{{ 'is-inactive' if not user.is_active }}">
-                <td><span class="cell-main">{{ user.full_name }}</span><span class="cell-sub mono">{{ user.username }}</span></td>
+                <td><span class="cell-main">{{ user.full_name }}</span><span class="cell-sub">{{ user.email }} · <span class="mono">{{ user.username }}</span></span></td>
                 <td>{{ user.role_label }}</td>
                 <td>{{ user.area or "—" }}</td>
                 <td>{% if user.is_active %}<span class="pill pill-ok">Activa</span>{% else %}<span class="pill pill-off">Inactiva</span>{% endif %}</td>

@@ -1,6 +1,6 @@
 from flask_login import UserMixin
-from werkzeug.security import check_password_hash, generate_password_hash
 
+from app.auth.credentials import hash_password, verify_password
 from app.auth.permissions import ROLE_PERMISSIONS, Role
 from app.extensions import db
 
@@ -15,10 +15,11 @@ class User(UserMixin, db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    # Identificador de acceso: siempre se guarda en minúsculas
+    # Identificador corto que se muestra en el sistema (en minúsculas)
     username = db.Column(db.String(50), nullable=False, unique=True, index=True)
     full_name = db.Column(db.String(120), nullable=False)
-    email = db.Column(db.String(254), unique=True)
+    # Correo con el que se inicia sesión (Sprint 4). Siempre en minúsculas.
+    email = db.Column(db.String(254), nullable=False, unique=True)
     area = db.Column(db.String(80))
     role = db.Column(db.String(20), nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
@@ -36,11 +37,12 @@ class User(UserMixin, db.Model):
     )
 
     # --- Contraseña -------------------------------------------------------
+    # Nunca se guarda la contraseña: solo su hash scrypt con sal (ver credentials.py).
     def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
+        self.password_hash = hash_password(password)
 
     def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
+        return verify_password(self.password_hash, password)
 
     # --- Sesión (Flask-Login) ---------------------------------------------
     def get_id(self):
@@ -65,3 +67,19 @@ class User(UserMixin, db.Model):
 
     def __repr__(self):
         return f"<User {self.username}>"
+
+
+class LoginAttempt(db.Model):
+    """Intentos fallidos de inicio de sesión por correo (Sprint 4).
+
+    Tras 5 intentos fallidos en 15 minutos, ese correo queda bloqueado 15
+    minutos. Se cuenta por correo escrito, exista o no la cuenta, para no
+    revelar qué correos están registrados.
+    """
+
+    __tablename__ = "login_attempts"
+
+    email = db.Column(db.String(254), primary_key=True)
+    failures = db.Column(db.Integer, nullable=False, default=0)
+    first_failure_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    locked_until = db.Column(db.DateTime(timezone=True))
