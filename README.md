@@ -89,6 +89,32 @@ docker compose exec web flask crear-admin
 
 Abrir <http://localhost:8000>.
 
+## Despliegue en Render (Blueprint)
+
+El archivo `render.yaml` crea la aplicación web y su base PostgreSQL 17.
+Render genera `SECRET_KEY` y conecta `DATABASE_URL` solo; no hay que copiar
+el archivo `.env`.
+
+1. Subir los cambios a GitHub (incluido `render.yaml`).
+2. En <https://dashboard.render.com>: **New + → Blueprint**, conectar el
+   repositorio, elegir la rama y presionar **Apply**.
+3. Esperar a que termine el primer despliegue. Al arrancar se aplican las
+   migraciones (`flask db upgrade`).
+4. Crear el primer administrador desde el equipo local. En Render, abrir la
+   base `mantenimiento-db` → **Connect** → copiar la **External Database URL**:
+
+```bash
+DATABASE_URL="<External Database URL>" flask crear-admin
+DATABASE_URL="<External Database URL>" flask datos-demo   # opcional
+```
+
+Limitaciones del plan gratuito:
+
+- La base de datos gratuita vence a los 30 días.
+- La aplicación se suspende si no recibe visitas; la primera carga tarda.
+- El disco no es permanente: las evidencias adjuntas se borran en cada
+  despliegue o reinicio. Para conservarlas se necesita un plan con disco.
+
 ## Estructura
 
 ```

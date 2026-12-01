@@ -36,13 +36,27 @@ def _database_url(database):
     ).render_as_string(hide_password=False)
 
 
+def _normalize_url(url):
+    """Ajusta una DATABASE_URL externa (por ejemplo, la que entrega Render).
+
+    Render la entrega como postgres:// o postgresql://, y SQLAlchemy usaría
+    psycopg2, que no está instalado. Se indica el driver psycopg (versión 3).
+    """
+    if not url:
+        return None
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 DB_NAME = os.getenv("POSTGRES_DB", "mantenimiento")
 
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
     # DATABASE_URL es opcional: si no existe se arma con los datos POSTGRES_*
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or _database_url(DB_NAME)
+    SQLALCHEMY_DATABASE_URI = _normalize_url(os.getenv("DATABASE_URL")) or _database_url(DB_NAME)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Zona horaria en la que se muestran las fechas (requisito de la empresa)
@@ -66,6 +80,6 @@ class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "clave-solo-para-pruebas"
     # Base exclusiva para pruebas: <POSTGRES_DB>_test (la crea Docker)
-    SQLALCHEMY_DATABASE_URI = os.getenv("TEST_DATABASE_URL") or _database_url(f"{DB_NAME}_test")
+    SQLALCHEMY_DATABASE_URI = _normalize_url(os.getenv("TEST_DATABASE_URL")) or _database_url(f"{DB_NAME}_test")
     WTF_CSRF_ENABLED = False
     UPLOAD_FOLDER = os.getenv("TEST_UPLOAD_FOLDER", str(BASE_DIR / "instance" / "evidencias-pruebas"))
