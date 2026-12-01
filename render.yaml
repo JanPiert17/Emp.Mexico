@@ -7,8 +7,9 @@ services:
     plan: free
     region: virginia
     buildCommand: pip install -r requirements.txt
-    # Aplica las migraciones pendientes y arranca el servidor de producción
-    startCommand: flask db upgrade && gunicorn --workers 2 --bind 0.0.0.0:$PORT --access-logfile - "app:create_app()"
+    # Aplica las migraciones, carga los usuarios de demostración (si SEED_DEMO
+    # es true; no duplica datos) y arranca el servidor de producción
+    startCommand: flask db upgrade && if [ "$SEED_DEMO" = "true" ]; then flask datos-demo; fi && gunicorn --workers 2 --bind 0.0.0.0:$PORT --access-logfile - "app:create_app()"
     healthCheckPath: /login
     envVars:
       - key: PYTHON_VERSION
@@ -23,6 +24,9 @@ services:
         value: "true"
       - key: SESSION_MINUTES
         value: "30"
+      # Usuarios de demostración por rol (admin, responsable, solicitante)
+      - key: SEED_DEMO
+        value: "true"
       - key: DATABASE_URL
         fromDatabase:
           name: mantenimiento-db

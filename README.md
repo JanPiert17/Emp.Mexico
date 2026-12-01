@@ -100,12 +100,15 @@ el archivo `.env`.
    repositorio, elegir la rama y presionar **Apply**.
 3. Esperar a que termine el primer despliegue. Al arrancar se aplican las
    migraciones (`flask db upgrade`).
-4. Crear el primer administrador desde el equipo local. En Render, abrir la
-   base `mantenimiento-db` → **Connect** → copiar la **External Database URL**:
+4. Al arrancar se cargan los usuarios de demostración (`SEED_DEMO=true` en
+   `render.yaml`): `admin.demo@bajio.example`, `resp.demo@bajio.example` y
+   `soli.demo@bajio.example`, todos con la contraseña `Demo2026!`. Para un uso
+   real, cambiar `SEED_DEMO` a `false` y crear el administrador desde el equipo
+   local con la **External Database URL** de la base (Render → `mantenimiento-db`
+   → **Connect**):
 
 ```bash
 DATABASE_URL="<External Database URL>" flask crear-admin
-DATABASE_URL="<External Database URL>" flask datos-demo   # opcional
 ```
 
 Limitaciones del plan gratuito:
